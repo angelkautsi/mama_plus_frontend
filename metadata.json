@@ -1,0 +1,6 @@
+{
+  "name": "MAMA+ Hospital Maternal Care System",
+  "description": "A hospital maternal care system with role-separated portals for patients (pregnant women), nurses, and administrators — gestation monitoring, clinical triage, and maternal health governance.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
