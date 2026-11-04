@@ -1,10 +1,10 @@
 # MAMA+ — Hospital Maternal Care System
 
-A maternal care platform for hospitals, connecting **expectant mothers**, **nurses**, and **IT administrators** through three strictly separated portals.
+A maternal care platform for hospitals, connecting expectant mothers, nurses, and IT administrators through three strictly separated portals.
 
 ## Design system
 
-Clinical 60 / 30 / 10 color system — flat solid colors, no gradients:
+Colour pallette:
 
 | Layer | Token family | Usage |
 |---|---|---|
@@ -29,17 +29,4 @@ Typography: Plus Jakarta Sans. Shared component kit: `src/components/ui/kit.tsx`
 Each role signs in from `src/components/Auth/LoginScreen.tsx` and lands in a separate
 portal with its own layout, navigation and permissions.
 
-## Run locally
 
-```bash
-npm install
-npm run dev      # http://localhost:3000
-```
-
-Demo accounts (password `demo1234`):
-
-| Role | Email |
-|---|---|
-| Patient | amani.nduta@gmail.com |
-| Nurse | grace.mwangi@stjude.org |
-| Administrator | admin@mamaplus.health |
