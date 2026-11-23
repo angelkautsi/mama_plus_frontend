@@ -40,7 +40,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({ variant = 'light', avatarSrc
         }`}
       >
         <img
-          src={avatarSrc ?? currentUser.avatar}
+          src={(avatarSrc || currentUser.avatar) || undefined}
           alt={currentUser.name}
           className="w-7 h-7 rounded-full object-cover border border-ink-200"
         />
@@ -72,7 +72,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({ variant = 'light', avatarSrc
             {/* Account identity */}
             <div className="p-3.5 border-b border-ink-200 flex items-center gap-3">
               <img
-                src={avatarSrc ?? currentUser.avatar}
+                src={(avatarSrc || currentUser.avatar) || undefined}
                 alt={currentUser.name}
                 className="w-9 h-9 rounded-full object-cover border border-ink-200"
               />

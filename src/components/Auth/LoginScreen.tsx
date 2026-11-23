@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { useMaternalCare } from '../../context/MaternalCareContext';
 import { UserRole } from '../../types';
 import {
@@ -7,6 +7,8 @@ import {
   ShieldCheck,
   Mail,
   Lock,
+  Eye,
+  EyeOff,
   ArrowRight,
   AlertCircle,
   Activity,
@@ -14,6 +16,11 @@ import {
   ClipboardCheck,
   Baby,
 } from 'lucide-react';
+import {
+  confirmPasswordReset,
+  registerPatient,
+  requestPasswordReset,
+} from '../../services/api';
 
 interface RoleTab {
   role: UserRole;
@@ -55,53 +62,163 @@ interface LoginScreenProps {
 }
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ initialRole, onBack }) => {
-  const { users, login, setRole, switchPersona, resetDemoData } = useMaternalCare();
+  const { users, login, logout, setRole, switchPersona, resetDemoData } = useMaternalCare();
 
   const [activeRole, setActiveRole] = useState<UserRole>(initialRole ?? 'mother');
-  const [email, setEmail] = useState<string>(() => {
-    const initial = users.find(u => u.role === (initialRole ?? 'mother') && u.status === 'active');
-    return initial?.email ?? '';
-  });
-  const [password, setPassword] = useState<string>('demo1234');
+  const [email, setEmail] = useState<string>('');
+  const [username, setUsername] = useState<string>('');
+  const [fullName, setFullName] = useState<string>('');
+  const [patientPhone, setPatientPhone] = useState<string>('');
+  const [patientAge, setPatientAge] = useState<string>('');
+  const [patientDueDate, setPatientDueDate] = useState<string>('');
+  const [patientGestationWeek, setPatientGestationWeek] = useState<string>('');
+  const [patientGravida, setPatientGravida] = useState<string>('');
+  const [patientPara, setPatientPara] = useState<string>('');
+  const [patientBloodType, setPatientBloodType] = useState<string>('');
+  const [patientAllergies, setPatientAllergies] = useState<string>('');
+  const [patientConditions, setPatientConditions] = useState<string>('');
+  const [password, setPassword] = useState<string>('');
+  const [confirmPassword, setConfirmPassword] = useState<string>('');
+  const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [isForgotPassword, setIsForgotPassword] = useState<boolean>(false);
+  const [resetToken, setResetToken] = useState<string>(
+    () => new URLSearchParams(window.location.search).get('reset_token') || ''
+  );
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [isRegistering, setIsRegistering] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
+  const [successMessage, setSuccessMessage] = useState<string>('');
 
   const activeTab = ROLE_TABS.find(t => t.role === activeRole)!;
-  const activeAccount = useMemo(
-    () => users.find(u => u.role === activeRole && u.status === 'active'),
-    [users, activeRole]
-  );
+
 
   const selectRole = (role: UserRole) => {
     setActiveRole(role);
+    setIsRegistering(false);
+    setIsForgotPassword(false);
     setErrorMessage('');
-    const account = users.find(u => u.role === role && u.status === 'active');
-    if (account) setEmail(account.email);
+    setSuccessMessage('');
   };
 
-  const handleSignIn = (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage('');
-    if (!email.trim()) {
-      setErrorMessage('Enter your email address to continue.');
-      return;
-    }
-    const matched = users.find(u => u.email.toLowerCase() === email.trim().toLowerCase());
-    if (matched && matched.role !== activeRole) {
-      setErrorMessage(
-        `This is the ${activeTab.label} portal. Your account enters the ${matched.role.toUpperCase()} portal when you sign in.`
-      );
-      return;
-    }
-    const success = login(email.trim(), password);
-    if (!success) {
-      setErrorMessage('Invalid credentials or the account has been deactivated by administration.');
-    }
-  };
+    const handleSignIn = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setErrorMessage('');
+      setSuccessMessage('');
+
+      if (isForgotPassword) {
+        if (!email.trim()) {
+          setErrorMessage('Enter the email address associated with your account.');
+          return;
+        }
+        setIsSubmitting(true);
+        try {
+          const response = await requestPasswordReset(email.trim());
+          setSuccessMessage(response.message);
+        } catch (error) {
+          setErrorMessage(error instanceof Error ? error.message : 'Unable to request a password reset.');
+        } finally {
+          setIsSubmitting(false);
+        }
+        return;
+      }
+
+      if (resetToken) {
+        if (password.length < 8) {
+          setErrorMessage('Your new password must be at least 8 characters.');
+          return;
+        }
+        if (password !== confirmPassword) {
+          setErrorMessage('The passwords do not match.');
+          return;
+        }
+        setIsSubmitting(true);
+        try {
+          const response = await confirmPasswordReset(resetToken, password);
+          setSuccessMessage(response.message);
+          setResetToken('');
+          setPassword('');
+          setConfirmPassword('');
+          window.history.replaceState({}, '', window.location.pathname);
+        } catch (error) {
+          setErrorMessage(error instanceof Error ? error.message : 'Unable to reset your password.');
+        } finally {
+          setIsSubmitting(false);
+        }
+        return;
+      }
+
+      if (!email.trim()) {
+        setErrorMessage(
+          isRegistering
+            ? 'Enter your email address to continue.'
+            : 'Enter your email address or username to continue.'
+        );
+        return;
+      }
+
+      if (isRegistering && username.trim().length < 3) {
+        setErrorMessage('Your username must be at least 3 characters.');
+        return;
+      }
+
+      if (!password.trim()) {
+        setErrorMessage('Enter your password to continue.');
+        return;
+      }
+
+      if (isRegistering && password.length < 8) {
+        setErrorMessage('Your password must be at least 8 characters.');
+        return;
+      }
+
+      setIsSubmitting(true);
+
+      try {
+        if (isRegistering) {
+          if (!fullName.trim()) {
+            setErrorMessage('Enter the patient’s name as it should appear in their care record.');
+            return;
+          }
+          await registerPatient(username.trim(), fullName.trim(), email.trim(), password, {
+            phoneNumber: patientPhone.trim() || undefined,
+            age: patientAge ? Number(patientAge) : undefined,
+            dueDate: patientDueDate || undefined,
+            gestationWeek: patientGestationWeek ? Number(patientGestationWeek) : undefined,
+            gravida: patientGravida ? Number(patientGravida) : undefined,
+            para: patientPara ? Number(patientPara) : undefined,
+            bloodType: patientBloodType || undefined,
+            allergies: patientAllergies.split(',').map(item => item.trim()).filter(Boolean),
+            medicalConditions: patientConditions.split(',').map(item => item.trim()).filter(Boolean),
+          });
+        }
+
+        const success = await login(email.trim(), password);
+
+        if (!success) {
+          setErrorMessage('Unable to sign in. Please check your credentials.');
+        }
+      } catch (error) {
+        setErrorMessage(
+          error instanceof Error
+            ? error.message
+            : 'Unable to sign in. Please try again.'
+        );
+      } finally {
+        setIsSubmitting(false);
+      }
+    };
 
   const handleEvaluationMode = () => {
-    const admin = users.find(u => u.role === 'admin' && u.status === 'active');
-    if (admin) switchPersona(admin.id);
-    setRole('evaluation');
+    logout();
+
+    const admin = users.find(
+      u => u.role === 'admin' && u.status === 'active'
+    );
+
+    if (admin) {
+      switchPersona(admin.id);
+      setRole('evaluation');
+    }
   };
 
   return (
@@ -174,13 +291,27 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ initialRole, onBack })
               </button>
             )}
 
-            <h2 className="text-xl font-bold text-ink-900">Sign in</h2>
+            <h2 className="text-xl font-bold text-ink-900">
+              {resetToken
+                ? 'Create a new password'
+                : isForgotPassword
+                ? 'Reset your password'
+                : isRegistering
+                ? 'Create your patient account'
+                : 'Sign in'}
+            </h2>
             <p className="mt-1 text-xs text-ink-500">
-              Choose your portal — each user signs into the part of the system built for them.
+              {resetToken
+                ? 'Choose a new password for your MAMA+ account.'
+                : isForgotPassword
+                ? 'Enter your account email and we’ll send password reset instructions if an account is registered.'
+                : isRegistering
+                ? 'Create your patient account and enter the details needed for your care record.'
+                : 'Choose your portal — each user signs into the part of the system built for them.'}
             </p>
 
             {/* Role selector */}
-            <div className="mt-6 grid grid-cols-3 gap-1.5 p-1.5 bg-ink-100 rounded-xl">
+            {!isForgotPassword && !resetToken && <div className="mt-6 grid grid-cols-3 gap-1.5 p-1.5 bg-ink-100 rounded-xl">
               {ROLE_TABS.map((tab) => {
                 const Icon = tab.icon;
                 const active = tab.role === activeRole;
@@ -199,10 +330,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ initialRole, onBack })
                   </button>
                 );
               })}
-            </div>
+            </div>}
 
             {/* Portal summary for the chosen role */}
-            <div className="mt-4 p-4 rounded-xl border border-ink-200 bg-ink-50">
+            {!isForgotPassword && !resetToken && <div className="mt-4 p-4 rounded-xl border border-ink-200 bg-ink-50">
               <div className="flex items-center gap-2">
                 <p className="text-sm font-bold text-ink-900">{activeTab.portalName}</p>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-brand-700 bg-brand-50 border border-brand-200 px-2 py-0.5 rounded-full">
@@ -210,7 +341,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ initialRole, onBack })
                 </span>
               </div>
               <p className="mt-1.5 text-xs text-ink-600 leading-relaxed">{activeTab.description}</p>
-            </div>
+            </div>}
 
             {errorMessage && (
               <div className="mt-4 p-3 rounded-lg bg-brand-50 border border-brand-200 text-xs text-brand-800 flex items-start gap-2">
@@ -218,62 +349,312 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ initialRole, onBack })
                 <span>{errorMessage}</span>
               </div>
             )}
+            {successMessage && (
+              <div role="status" className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+                {successMessage}
+              </div>
+            )}
 
             {/* Credentials */}
             <form onSubmit={handleSignIn} className="mt-5 space-y-3.5">
-              {activeAccount && (
-                <div className="flex items-center gap-3 p-3 rounded-lg bg-white border border-ink-200">
-                  <img
-                    src={activeAccount.avatar}
-                    alt={activeAccount.name}
-                    className="w-9 h-9 rounded-full object-cover border border-ink-200"
+
+              {isRegistering && !isForgotPassword && !resetToken && (
+                <>
+                <div>
+                  <label className="block text-[11px] font-semibold text-ink-600 uppercase tracking-wider mb-1.5">
+                    Patient’s full name
+                  </label>
+                  <input
+                    type="text"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    maxLength={150}
+                    required
+                    placeholder="Name used in the clinical record"
+                    className="w-full px-3 py-2.5 bg-white border border-ink-300 rounded-lg text-sm text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 transition-shadow"
                   />
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-ink-900 truncate">{activeAccount.name}</p>
-                    <p className="text-[11px] text-ink-500 truncate">Demo staff/patient account · available below</p>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-ink-600 uppercase tracking-wider mb-1.5">
+                    Username
+                  </label>
+                  <input
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    minLength={3}
+                    maxLength={50}
+                    required
+                    placeholder="Choose a username"
+                    className="w-full px-3 py-2.5 bg-white border border-ink-300 rounded-lg text-sm text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 transition-shadow"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-ink-600 uppercase tracking-wider mb-1.5">
+                      Phone number
+                    </label>
+                    <input
+                      type="tel"
+                      value={patientPhone}
+                      onChange={event => setPatientPhone(event.target.value)}
+                      maxLength={20}
+                      placeholder="Your contact number"
+                      className="w-full px-3 py-2.5 bg-white border border-ink-300 rounded-lg text-sm text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-ink-600 uppercase tracking-wider mb-1.5">
+                      Age
+                    </label>
+                    <input
+                      type="number"
+                      min={10}
+                      max={70}
+                      value={patientAge}
+                      onChange={event => setPatientAge(event.target.value)}
+                      className="w-full px-3 py-2.5 bg-white border border-ink-300 rounded-lg text-sm text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-ink-600 uppercase tracking-wider mb-1.5">
+                      Blood group
+                    </label>
+                    <select
+                      value={patientBloodType}
+                      onChange={event => setPatientBloodType(event.target.value)}
+                      className="w-full px-3 py-2.5 bg-white border border-ink-300 rounded-lg text-sm text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                    >
+                      <option value="">Not provided</option>
+                      {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(type => (
+                        <option key={type} value={type}>{type}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-ink-600 uppercase tracking-wider mb-1.5">
+                      Current pregnancy week
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={45}
+                      value={patientGestationWeek}
+                      onChange={event => setPatientGestationWeek(event.target.value)}
+                      className="w-full px-3 py-2.5 bg-white border border-ink-300 rounded-lg text-sm text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-ink-600 uppercase tracking-wider mb-1.5">
+                      Estimated due date
+                    </label>
+                    <input
+                      type="date"
+                      value={patientDueDate}
+                      onChange={event => setPatientDueDate(event.target.value)}
+                      className="w-full px-3 py-2.5 bg-white border border-ink-300 rounded-lg text-sm text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-ink-600 uppercase tracking-wider mb-1.5">
+                      Pregnancy number (gravida)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={patientGravida}
+                      onChange={event => setPatientGravida(event.target.value)}
+                      className="w-full px-3 py-2.5 bg-white border border-ink-300 rounded-lg text-sm text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-ink-600 uppercase tracking-wider mb-1.5">
+                      Previous births (para)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={patientPara}
+                      onChange={event => setPatientPara(event.target.value)}
+                      className="w-full px-3 py-2.5 bg-white border border-ink-300 rounded-lg text-sm text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                    />
                   </div>
                 </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-ink-600 uppercase tracking-wider mb-1.5">
+                    Allergies
+                  </label>
+                  <input
+                    type="text"
+                    value={patientAllergies}
+                    onChange={event => setPatientAllergies(event.target.value)}
+                    placeholder="Separate multiple allergies with commas; leave blank if unknown"
+                    className="w-full px-3 py-2.5 bg-white border border-ink-300 rounded-lg text-sm text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-ink-600 uppercase tracking-wider mb-1.5">
+                    Medical conditions
+                  </label>
+                  <input
+                    type="text"
+                    value={patientConditions}
+                    onChange={event => setPatientConditions(event.target.value)}
+                    placeholder="Optional; separate multiple conditions with commas"
+                    className="w-full px-3 py-2.5 bg-white border border-ink-300 rounded-lg text-sm text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                  />
+                </div>
+                </>
               )}
 
               <div>
                 <label className="block text-[11px] font-semibold text-ink-600 uppercase tracking-wider mb-1.5">
-                  Email
+                  {isRegistering ? 'Email' : isForgotPassword ? 'Account email' : 'Email or username'}
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-ink-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
-                    type="email"
+                    type={isRegistering || isForgotPassword ? 'email' : 'text'}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@hospital.org"
+                    required={!resetToken}
+                    placeholder={
+                      isRegistering || isForgotPassword
+                        ? 'name@example.com'
+                        : 'name@example.com or username'
+                    }
                     className="w-full pl-9 pr-3 py-2.5 bg-white border border-ink-300 rounded-lg text-sm text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 transition-shadow"
                   />
                 </div>
               </div>
 
-              <div>
+              {!isForgotPassword && <div>
                 <label className="block text-[11px] font-semibold text-ink-600 uppercase tracking-wider mb-1.5">
-                  Password
+                  {resetToken ? 'New password' : 'Password'}
                 </label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-ink-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
-                    type="password"
+                    type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2.5 bg-white border border-ink-300 rounded-lg text-sm text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 transition-shadow"
+                    required
+                    minLength={8}
+                    autoComplete={resetToken ? 'new-password' : isRegistering ? 'new-password' : 'current-password'}
+                    className="w-full pl-9 pr-11 py-2.5 bg-white border border-ink-300 rounded-lg text-sm text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 transition-shadow"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(value => !value)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-ink-500 hover:bg-ink-100 hover:text-ink-800"
+                  >
+                    {showPassword
+                      ? <EyeOff className="h-4 w-4" aria-hidden="true" />
+                      : <Eye className="h-4 w-4" aria-hidden="true" />}
+                  </button>
                 </div>
-              </div>
+                {!isRegistering && !resetToken && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsForgotPassword(true);
+                      setErrorMessage('');
+                      setSuccessMessage('');
+                    }}
+                    className="mt-2 text-xs font-semibold text-brand-700 hover:text-brand-800"
+                  >
+                    Forgot password?
+                  </button>
+                )}
+              </div>}
+
+              {resetToken && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-ink-600 uppercase tracking-wider mb-1.5">
+                    Confirm new password
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-ink-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={confirmPassword}
+                      onChange={event => setConfirmPassword(event.target.value)}
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      className="w-full pl-9 pr-11 py-2.5 bg-white border border-ink-300 rounded-lg text-sm text-ink-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100 transition-shadow"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(value => !value)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-pressed={showPassword}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-ink-500 hover:bg-ink-100 hover:text-ink-800"
+                    >
+                      {showPassword
+                        ? <EyeOff className="h-4 w-4" aria-hidden="true" />
+                        : <Eye className="h-4 w-4" aria-hidden="true" />}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <button
                 type="submit"
-                className="w-full py-2.5 bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                disabled={isSubmitting}
+                className="w-full py-2.5 bg-brand-600 hover:bg-brand-700 disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
-                Sign into {activeTab.portalName}
-                <ArrowRight className="w-4 h-4" />
+                {isSubmitting
+                  ? resetToken
+                    ? 'Updating password...'
+                    : isForgotPassword
+                    ? 'Sending instructions...'
+                    : isRegistering
+                    ? 'Creating account...'
+                    : 'Signing in...'
+                  : resetToken
+                  ? 'Set new password'
+                  : isForgotPassword
+                  ? 'Send reset instructions'
+                  : isRegistering
+                  ? 'Create patient account'
+                  : `Sign into ${activeTab.portalName}`}
+                {!isSubmitting && <ArrowRight className="w-4 h-4" />}
               </button>
             </form>
+
+            {(isForgotPassword || resetToken) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsForgotPassword(false);
+                  setResetToken('');
+                  setPassword('');
+                  setConfirmPassword('');
+                  setErrorMessage('');
+                  setSuccessMessage('');
+                  window.history.replaceState({}, '', window.location.pathname);
+                }}
+                className="mt-4 w-full text-xs font-semibold text-brand-700 hover:text-brand-800"
+              >
+                Back to sign in
+              </button>
+            )}
+
+            {activeRole === 'mother' && !isForgotPassword && !resetToken && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsRegistering(current => !current);
+                  setErrorMessage('');
+                }}
+                className="mt-4 w-full text-xs font-semibold text-brand-700 hover:text-brand-800 cursor-pointer"
+              >
+                {isRegistering ? 'Already registered? Sign in' : 'New patient? Create an account'}
+              </button>
+            )}
           </div>
 
           {/* Utility links */}

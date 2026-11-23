@@ -5,55 +5,49 @@ import {
   Droplets,
   Sparkles,
   AlertTriangle,
-  CheckCircle2,
-  ShieldCheck,
-  Plus,
-  Minus,
-  RotateCcw,
   Utensils,
   Leaf,
   Loader2,
-  Heart
 } from 'lucide-react';
 
 export const NutritionView: React.FC = () => {
   const {
-    mother,
-    waterGlasses,
-    incrementWater,
-    decrementWater,
-    resetWater
+    mother
   } = useMaternalCare();
 
   const [dietPreference, setDietPreference] = useState<string>('Balanced Traditional & Fresh Produce');
-  const [specificConcern, setSpecificConcern] = useState<string>('Mild anemia and evening heartburn');
+  const [specificConcern, setSpecificConcern] = useState<string>('');
+  const [cravings, setCravings] = useState<string>('');
   const [loadingAiMeal, setLoadingAiMeal] = useState<boolean>(false);
-  const [aiNutritionPlan, setAiNutritionPlan] = useState<any>(null);
+  const [aiNutritionPlan, setAiNutritionPlan] = useState<{
+    mealInspirations?: { meal: string; idea: string }[];
+  } | null>(null);
+  const [nutritionError, setNutritionError] = useState<string>('');
 
   const keyNutrients = [
     {
       name: 'Iron & Vitamin C Synergy',
       target: '27-30 mg daily',
       benefit: 'Expands blood volume, prevents maternal exhaustion, and oxygenates the placenta.',
-      foods: ['Sukuma wiki & spinach', 'Lentils & kidney beans', 'Lean beef/chicken liver', 'Fresh oranges & baobab fruit'],
+      foods: ['Pumpkin leaves, rape & other local greens', 'Beans & pigeon peas', 'Eggs or meat when available', 'Seasonal oranges & guava'],
     },
     {
       name: 'Calcium & Vitamin D',
       target: '1,000 mg daily',
       benefit: 'Hardens fetal tooth buds and skeletal bones; protects maternal bone density.',
-      foods: ['Fortified cow or soy milk', 'Fermented yogurt (mala)', 'Sesame seeds (simsim)', 'Chia seeds & almonds'],
+      foods: ['Milk or fermented milk (mala) when available', 'Small fish eaten with softened bones', 'Sesame seeds (simsim)', 'Well-cooked local leafy greens'],
     },
     {
       name: 'Choline & DHA Omega-3',
       target: '450 mg Choline / 200 mg DHA',
       benefit: 'Crucial for fetal hippocampal memory development and retinal photoreceptor maturation.',
-      foods: ['Pasture-raised eggs', 'Sardines (omena)', 'Wild salmon', 'Walnuts & avocado'],
+      foods: ['Thoroughly cooked eggs', 'Fully cooked usipa or other local fish', 'Beans & pigeon peas', 'Groundnuts if safe for you'],
     },
     {
       name: 'Dietary Soluble Fiber',
       target: '28-30 g daily',
       benefit: 'Prevents progesterone-induced intestinal sluggishness and relieves constipation.',
-      foods: ['Whole oats & millet porridge', 'Steamed sweet potatoes', 'Pawpaw (ripe papaya)', 'Green peas'],
+      foods: ['Maize or millet porridge', 'Sweet potatoes or cassava', 'Ripe pawpaw or banana', 'Beans & local vegetables'],
     },
   ];
 
@@ -67,6 +61,7 @@ export const NutritionView: React.FC = () => {
 
   const handleGenerateAiNutrition = async () => {
     setLoadingAiMeal(true);
+    setNutritionError('');
     try {
       const res = await fetch('/api/nutrition', {
         method: 'POST',
@@ -76,15 +71,21 @@ export const NutritionView: React.FC = () => {
           trimester: 2,
           dietaryPreferences: dietPreference,
           concerns: specificConcern,
+          cravings,
+          allergies: mother.allergies,
+          medicalConditions: mother.medicalConditions,
         })
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        setAiNutritionPlan(data);
+      if (!res.ok) {
+        throw new Error('Unable to generate your meal plan right now. Please try again.');
       }
-    } catch (err) {
-      console.error('Failed to generate nutrition:', err);
+      const data = await res.json();
+      setAiNutritionPlan(data);
+    } catch (error) {
+      setNutritionError(
+        error instanceof Error ? error.message : 'Unable to generate your meal plan right now.'
+      );
     } finally {
       setLoadingAiMeal(false);
     }
@@ -119,69 +120,16 @@ export const NutritionView: React.FC = () => {
         </div>
       </div>
 
-      {/* Hydration Tracker Card */}
-      <div className="bg-white rounded-2xl border border-ink-200 p-6 shadow-sm space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-ink-100 pb-3">
+      {/* Hydration Reminder */}
+      <div className="rounded-2xl border border-ink-200 bg-white p-6 shadow-sm">
+        <div className="flex items-start gap-3">
+          <Droplets className="mt-0.5 h-5 w-5 shrink-0 text-ink-500" />
           <div>
-            <span className="text-[11px] font-semibold text-ink-500 uppercase tracking-wider flex items-center gap-1.5">
-              <Droplets className="w-4 h-4 text-ink-500" />
-              Daily Amniotic Fluid Hydration Tracker
-            </span>
-            <p className="text-xs text-ink-600 mt-0.5">
-              Your body replaces amniotic fluid completely every 3 hours! Target: 8 to 10 glasses (2.5L daily).
+            <h2 className="text-base font-bold text-ink-900">Have you had enough water today?</h2>
+            <p className="mt-2 text-sm leading-relaxed text-ink-600">
+              Drinking enough water helps prevent dehydration, supports your increased blood volume and amniotic fluid, and can ease constipation. Sip regularly and follow any fluid advice from your healthcare provider.
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="text-lg font-bold text-ink-900 font-mono tabular-nums">
-              {waterGlasses} / 10
-            </span>
-            <span className="text-xs text-ink-500">glasses</span>
-          </div>
-        </div>
-
-        {/* Visual Cups Grid */}
-        <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">
-          {Array.from({ length: 10 }).map((_, idx) => (
-            <button
-              key={idx}
-              onClick={() => idx < waterGlasses ? decrementWater() : incrementWater()}
-              className={`h-14 rounded-lg flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
-                idx < waterGlasses
-                  ? 'bg-ink-700 text-white shadow-sm'
-                  : 'bg-ink-50 text-ink-300 border-2 border-dashed border-ink-200 hover:border-ink-400 hover:bg-ink-100'
-              }`}
-            >
-              <Droplets className="w-4 h-4" />
-              <span className="text-[10px] font-bold">250ml</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="flex items-center justify-between pt-2">
-          <div className="flex items-center gap-2">
-            <button
-              onClick={incrementWater}
-              className="px-3.5 py-1.5 bg-ink-900 hover:bg-ink-800 text-white rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add 1 Glass</span>
-            </button>
-            <button
-              onClick={decrementWater}
-              disabled={waterGlasses === 0}
-              className="px-3 py-1.5 bg-white border border-ink-200 hover:bg-ink-50 disabled:opacity-40 text-ink-700 rounded-lg text-xs font-semibold transition-colors"
-            >
-              <Minus className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <button
-            onClick={resetWater}
-            className="text-[11px] text-ink-400 hover:text-ink-600 flex items-center gap-1"
-          >
-            <RotateCcw className="w-3 h-3" />
-            <span>Reset Day</span>
-          </button>
         </div>
       </div>
 
@@ -197,7 +145,7 @@ export const NutritionView: React.FC = () => {
                 Tailor My Daily Maternal Meal Plan
               </h2>
               <p className="text-xs text-ink-500">
-                AI customized for Week {mother.gestationWeek} • Iron-rich, gentle on heartburn & nausea
+                Malawi-local meal ideas for Week {mother.gestationWeek}, adjusted to your preferences and cravings
               </p>
             </div>
           </div>
@@ -221,47 +169,69 @@ export const NutritionView: React.FC = () => {
           </button>
         </div>
 
-        {/* Preferences selector */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+        {/* Preferences and craving inputs */}
+        <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
           <div>
             <label className="block text-[11px] font-semibold text-ink-500 uppercase mb-1">
-              Dietary Style / Cultural Staples
+              Meal preference
             </label>
             <select
               value={dietPreference}
               onChange={(e) => setDietPreference(e.target.value)}
               className="w-full px-3 py-2 rounded-lg bg-white border border-ink-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none text-xs text-ink-800"
             >
-              <option value="Balanced Traditional & Fresh Produce">Balanced Traditional African Staples & Produce</option>
-              <option value="Plant-Forward & Legume Rich">Vegetarian / High-Lentil & Greens</option>
-              <option value="High Iron Focus for Gestational Anemia">High Iron Focus (for Anemia Hb &lt; 11)</option>
-              <option value="Anti-Heartburn & Easy Digestion">Anti-Heartburn (Low Acid, Small Meals)</option>
+              <option value="Balanced traditional Malawi meals">Balanced local meals</option>
+              <option value="Plant-based meals using beans, peas, groundnuts, and local greens">Vegetarian / plant-based</option>
+              <option value="Meals with iron-rich locally accessible foods">Include iron-rich foods</option>
+              <option value="Gentle meals in smaller portions for heartburn">Gentle meals for heartburn</option>
             </select>
           </div>
 
           <div>
             <label className="block text-[11px] font-semibold text-ink-500 uppercase mb-1">
-              Special Discomfort or Craving
+              What are you craving today?
+            </label>
+            <input
+              type="text"
+              value={cravings}
+              onChange={(e) => setCravings(e.target.value)}
+              maxLength={200}
+              placeholder="e.g. something sweet, tangy, or spicy"
+              className="w-full px-3 py-2 rounded-lg bg-white border border-ink-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none text-xs text-ink-800"
+            />
+            <p className="mt-1 text-[11px] text-ink-500">
+              We’ll match your craving to a practical local option where possible.
+            </p>
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-[11px] font-semibold text-ink-500 uppercase mb-1">
+              Foods to avoid or other meal needs
             </label>
             <input
               type="text"
               value={specificConcern}
               onChange={(e) => setSpecificConcern(e.target.value)}
-              placeholder="e.g. Constipation, craving citrus fruits"
+              maxLength={200}
+              placeholder="Optional: ingredients to avoid or foods that suit you"
               className="w-full px-3 py-2 rounded-lg bg-white border border-ink-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none text-xs text-ink-800"
             />
           </div>
         </div>
 
         {/* AI Output Result */}
+        {nutritionError && (
+          <p role="alert" className="rounded-lg border border-brand-200 bg-brand-50 p-3 text-xs text-brand-700">
+            {nutritionError}
+          </p>
+        )}
         {aiNutritionPlan && (
           <div className="pt-3 border-t border-ink-100 space-y-3 animate-in fade-in">
             <h3 className="text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-              Personalized 3-Meal Inspiration:
+              Malawi-local meal ideas tailored to you:
             </h3>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {aiNutritionPlan.mealInspirations?.map((item: any, idx: number) => (
+              {aiNutritionPlan.mealInspirations?.map((item, idx) => (
                 <div key={idx} className="p-3.5 rounded-lg bg-ink-50 border border-ink-200 text-xs">
                   <span className="font-bold text-ink-900 block mb-1">
                     {item.meal}

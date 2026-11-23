@@ -35,7 +35,8 @@ export const AiMaternalGuide: React.FC<AiMaternalGuideProps> = ({ onNavigateTab,
     symptoms,
     medications,
     markTaskComplete,
-    sendMessage: sendNurseMessage
+    sendMessage: sendNurseMessage,
+    recordAiAudit,
   } = useMaternalCare();
 
   const [input, setInput] = useState<string>('');
@@ -126,6 +127,13 @@ How can I support your pregnancy wellness today?`,
       };
 
       setMessages(prev => [...prev, modelMsg]);
+      await recordAiAudit({
+        gestationWeek: mother.gestationWeek,
+        prompt: query,
+        aiResponseSummary: modelMsg.text.slice(0, 2000),
+        nonDiagnosticScore: 100,
+        redFlagDetected: modelMsg.urgency === 'urgent',
+      });
     } catch (err) {
       console.error('AI chat failed:', err);
       const fallbackMsg: ChatMessage = {

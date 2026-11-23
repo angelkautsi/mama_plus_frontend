@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useMaternalCare } from '../../context/MaternalCareContext';
-import { MotherProfile, SymptomLog } from '../../types';
+import { Medication, MotherProfile } from '../../types';
 import {
   User,
   Heart,
@@ -16,29 +16,144 @@ import {
   X,
   FileText,
   Send,
-  Clock
+  Clock,
+  Plus,
+  Pencil,
+  X as CloseIcon
 } from 'lucide-react';
+
+type MedicationForm = Pick<
+  Medication,
+  'name' | 'dosage' | 'frequency' | 'timeOfDay' | 'purpose' | 'safetyCategory'
+>;
+
+const EMPTY_MEDICATION: MedicationForm = {
+  name: '',
+  dosage: '',
+  frequency: 'Once daily',
+  timeOfDay: ['08:00 AM'],
+  purpose: '',
+  safetyCategory: 'B',
+};
 
 interface PatientDetailModalProps {
   patient: MotherProfile | null;
+  initialTab?: 'symptoms' | 'vitals' | 'medications' | 'notes';
   onClose: () => void;
   onOpenChat: (patientId: string) => void;
 }
 
-export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({ patient, onClose, onOpenChat }) => {
+export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({
+  patient,
+  initialTab = 'symptoms',
+  onClose,
+  onOpenChat,
+}) => {
   const {
     symptoms,
     medications,
     kickSessions,
     appointments,
     nurseReviewSymptom,
-    nurseSendPatientMessage
+    nurseSendPatientMessage,
+    nurseUpdatePatientProfile,
+    nurseAddMedication,
+    nurseUpdateMedication,
   } = useMaternalCare();
 
   const [nurseNote, setNurseNote] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'symptoms' | 'vitals' | 'medications' | 'notes'>('symptoms');
+  const [medicationForm, setMedicationForm] = useState<MedicationForm>(EMPTY_MEDICATION);
+  const [editingMedicationId, setEditingMedicationId] = useState<string | null>(null);
+  const [medicationError, setMedicationError] = useState<string>('');
+  const [clinicalDetailsError, setClinicalDetailsError] = useState<string>('');
+  const [isSavingClinicalDetails, setIsSavingClinicalDetails] = useState<boolean>(false);
+  const [bloodType, setBloodType] = useState<string>('');
+  const [allergies, setAllergies] = useState<string>('');
+  const [medicalConditions, setMedicalConditions] = useState<string>('');
+  const [patientAge, setPatientAge] = useState<string>('');
+  const [gestationWeek, setGestationWeek] = useState<string>('');
+  const [dueDate, setDueDate] = useState<string>('');
+
+  useEffect(() => {
+    if (!patient) return;
+    setActiveTab(initialTab);
+    setBloodType(patient.bloodType);
+    setAllergies(patient.allergies.join(', '));
+    setMedicalConditions(patient.medicalConditions.join(', '));
+    setPatientAge(patient.age ? String(patient.age) : '');
+    setGestationWeek(patient.gestationWeek ? String(patient.gestationWeek) : '');
+    setDueDate(patient.dueDate);
+    setClinicalDetailsError('');
+  }, [patient, initialTab]);
 
   if (!patient) return null;
+
+  const patientMedications = medications.filter(
+    medication => medication.patientId === patient.id
+  );
+
+  const handleSaveClinicalDetails = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setIsSavingClinicalDetails(true);
+    setClinicalDetailsError('');
+    try {
+      await nurseUpdatePatientProfile(patient.id, {
+        bloodType: bloodType.trim(),
+        allergies: allergies.split(',').map(item => item.trim()).filter(Boolean),
+        medicalConditions: medicalConditions.split(',').map(item => item.trim()).filter(Boolean),
+        age: patientAge ? Number(patientAge) : undefined,
+        gestationWeek: gestationWeek ? Number(gestationWeek) : undefined,
+        dueDate: dueDate || undefined,
+      });
+    } catch (error) {
+      setClinicalDetailsError(
+        error instanceof Error ? error.message : 'Unable to save patient details.'
+      );
+    } finally {
+      setIsSavingClinicalDetails(false);
+    }
+  };
+
+  const resetMedicationForm = () => {
+    setMedicationForm(EMPTY_MEDICATION);
+    setEditingMedicationId(null);
+    setMedicationError('');
+  };
+
+  const handleSaveMedication = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!medicationForm.timeOfDay.length || medicationForm.timeOfDay.some(time => !time.trim())) {
+      setMedicationError('Enter at least one reminder time.');
+      return;
+    }
+
+    try {
+      if (editingMedicationId) {
+        await nurseUpdateMedication(editingMedicationId, medicationForm);
+      } else {
+        await nurseAddMedication(patient.id, medicationForm);
+      }
+      resetMedicationForm();
+    } catch (error) {
+      setMedicationError(
+        error instanceof Error ? error.message : 'Unable to save the medication.'
+      );
+    }
+  };
+
+  const startEditingMedication = (medication: Medication) => {
+    setEditingMedicationId(medication.id);
+    setMedicationForm({
+      name: medication.name,
+      dosage: medication.dosage,
+      frequency: medication.frequency,
+      timeOfDay: medication.timeOfDay,
+      purpose: medication.purpose,
+      safetyCategory: medication.safetyCategory,
+    });
+    setMedicationError('');
+  };
 
   const handleSendFollowUp = (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,8 +164,8 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({ patient,
     alert(`Clinical note and message successfully dispatched to ${patient.name}.`);
   };
 
-  const totalDosesToday = medications.reduce((acc, m) => acc + m.takenToday.length, 0);
-  const takenDosesToday = medications.reduce((acc, m) => acc + m.takenToday.filter(Boolean).length, 0);
+  const totalDosesToday = patientMedications.reduce((acc, m) => acc + m.takenToday.length, 0);
+  const takenDosesToday = patientMedications.reduce((acc, m) => acc + m.takenToday.filter(Boolean).length, 0);
   const adherenceRate = totalDosesToday > 0 ? Math.round((takenDosesToday / totalDosesToday) * 100) : 100;
 
   return (
@@ -144,6 +259,94 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({ patient,
             <p className="text-ink-800">{patient.allergies.join(', ') || 'No known drug allergies'}</p>
           </div>
         </div>
+
+        <form
+          onSubmit={handleSaveClinicalDetails}
+          className="space-y-3 rounded-lg border border-ink-200 bg-white p-4"
+        >
+          <div>
+            <h3 className="text-sm font-bold text-ink-900">Clinical details</h3>
+            <p className="mt-1 text-[11px] text-ink-500">
+              Record verified patient information for the care team.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="text-xs font-semibold text-ink-700">
+              Blood group
+              <select
+                value={bloodType}
+                onChange={event => setBloodType(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-ink-300 bg-white px-3 py-2 font-normal"
+              >
+                <option value="">Not recorded</option>
+                {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(type => (
+                  <option key={type} value={type}>{type}</option>
+                ))}
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-ink-700">
+              Age
+              <input
+                type="number"
+                min={10}
+                max={70}
+                value={patientAge}
+                onChange={event => setPatientAge(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-ink-300 px-3 py-2 font-normal"
+              />
+            </label>
+            <label className="text-xs font-semibold text-ink-700">
+              Pregnancy week
+              <input
+                type="number"
+                min={1}
+                max={45}
+                value={gestationWeek}
+                onChange={event => setGestationWeek(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-ink-300 px-3 py-2 font-normal"
+              />
+            </label>
+            <label className="text-xs font-semibold text-ink-700">
+              Estimated due date
+              <input
+                type="date"
+                value={dueDate}
+                onChange={event => setDueDate(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-ink-300 px-3 py-2 font-normal"
+              />
+            </label>
+            <label className="text-xs font-semibold text-ink-700 sm:col-span-2">
+              Allergies
+              <input
+                type="text"
+                value={allergies}
+                onChange={event => setAllergies(event.target.value)}
+                placeholder="Separate multiple entries with commas"
+                className="mt-1 w-full rounded-lg border border-ink-300 px-3 py-2 font-normal"
+              />
+            </label>
+            <label className="text-xs font-semibold text-ink-700 sm:col-span-2">
+              Medical conditions
+              <input
+                type="text"
+                value={medicalConditions}
+                onChange={event => setMedicalConditions(event.target.value)}
+                placeholder="Separate multiple entries with commas"
+                className="mt-1 w-full rounded-lg border border-ink-300 px-3 py-2 font-normal"
+              />
+            </label>
+          </div>
+          {clinicalDetailsError && (
+            <p role="alert" className="text-xs text-brand-700">{clinicalDetailsError}</p>
+          )}
+          <button
+            type="submit"
+            disabled={isSavingClinicalDetails}
+            className="rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isSavingClinicalDetails ? 'Saving details…' : 'Save clinical details'}
+          </button>
+        </form>
 
         {/* Chart Subtabs */}
         <div className="flex border-b border-ink-200">
@@ -254,20 +457,116 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({ patient,
             </div>
 
             <div className="space-y-2">
-              {medications.map((m) => (
+              {patientMedications.map((m) => (
                 <div key={m.id} className="p-3.5 rounded-lg bg-ink-50 border border-ink-200 text-xs flex items-center justify-between">
                   <div>
                     <h4 className="font-bold text-ink-900">{m.name}</h4>
                     <p className="text-[11px] text-ink-500">{m.dosage} • {m.frequency}</p>
+                    <p className="text-[11px] text-ink-500">Reminders: {m.timeOfDay.join(', ')}</p>
                   </div>
-                  <div className="text-right">
+                  <div className="flex items-center gap-2 text-right">
                     <span className="text-[11px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
                       {m.streakDays} Day Streak
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => startEditingMedication(m)}
+                      className="p-2 rounded-lg border border-ink-200 bg-white hover:bg-ink-100 text-ink-700"
+                      aria-label={`Edit ${m.name}`}
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
               ))}
             </div>
+
+            {patientMedications.length === 0 && (
+              <p className="text-xs text-ink-500">No medications have been assigned to this patient.</p>
+            )}
+
+            <form onSubmit={handleSaveMedication} className="p-4 rounded-lg border border-ink-200 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-sm text-ink-900">
+                  {editingMedicationId ? 'Change medication or supplement' : 'Assign medication or supplement'}
+                </h3>
+                {editingMedicationId && (
+                  <button
+                    type="button"
+                    onClick={resetMedicationForm}
+                    className="p-1 text-ink-500 hover:text-ink-900"
+                    aria-label="Cancel medication edit"
+                  >
+                    <CloseIcon className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  value={medicationForm.name}
+                  onChange={event => setMedicationForm(prev => ({ ...prev, name: event.target.value }))}
+                  placeholder="Medication / supplement name"
+                  required
+                  maxLength={150}
+                  className="px-3 py-2 rounded-lg border border-ink-300 text-xs"
+                />
+                <input
+                  value={medicationForm.dosage}
+                  onChange={event => setMedicationForm(prev => ({ ...prev, dosage: event.target.value }))}
+                  placeholder="Dosage"
+                  required
+                  maxLength={100}
+                  className="px-3 py-2 rounded-lg border border-ink-300 text-xs"
+                />
+                <input
+                  value={medicationForm.frequency}
+                  onChange={event => setMedicationForm(prev => ({ ...prev, frequency: event.target.value }))}
+                  placeholder="Frequency"
+                  required
+                  maxLength={100}
+                  className="px-3 py-2 rounded-lg border border-ink-300 text-xs"
+                />
+                <input
+                  value={medicationForm.timeOfDay.join(', ')}
+                  onChange={event => setMedicationForm(prev => ({
+                    ...prev,
+                    timeOfDay: event.target.value.split(',').map(time => time.trim()),
+                  }))}
+                  placeholder="Reminder times (comma separated)"
+                  required
+                  className="px-3 py-2 rounded-lg border border-ink-300 text-xs"
+                />
+                <input
+                  value={medicationForm.purpose}
+                  onChange={event => setMedicationForm(prev => ({ ...prev, purpose: event.target.value }))}
+                  placeholder="Purpose / instructions"
+                  maxLength={500}
+                  className="px-3 py-2 rounded-lg border border-ink-300 text-xs"
+                />
+                <select
+                  value={medicationForm.safetyCategory}
+                  onChange={event => setMedicationForm(prev => ({
+                    ...prev,
+                    safetyCategory: event.target.value as MedicationForm['safetyCategory'],
+                  }))}
+                  className="px-3 py-2 rounded-lg border border-ink-300 bg-white text-xs"
+                >
+                  <option value="A">Safety category A</option>
+                  <option value="B">Safety category B</option>
+                  <option value="C">Safety category C</option>
+                </select>
+              </div>
+              {medicationError && (
+                <p role="alert" className="text-xs text-brand-700">{medicationError}</p>
+              )}
+              <button
+                type="submit"
+                className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5"
+              >
+                {editingMedicationId ? <Pencil className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                {editingMedicationId ? 'Save medication changes' : 'Assign medication'}
+              </button>
+            </form>
           </div>
         )}
 

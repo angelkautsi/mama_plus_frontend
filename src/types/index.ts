@@ -152,6 +152,7 @@ export interface Appointment {
 
 export interface Medication {
   id: string;
+  patientId?: string;
   name: string;
   dosage: string;
   frequency: string;
@@ -195,6 +196,7 @@ export interface Message {
 
 export interface Nurse {
   id: string;
+  userId?: number;
   name: string;
   title: string;
   facility: string;

@@ -29,8 +29,8 @@ export const SystemMonitoringModule: React.FC = () => {
 
   const [selectedReport, setSelectedReport] = useState<AdminReport | null>(null);
 
-  const handleGenerate = () => {
-    const report = generateAdminReport();
+  const handleGenerate = async () => {
+    const report = await generateAdminReport();
     setSelectedReport(report);
   };
 

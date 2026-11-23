@@ -8,6 +8,7 @@ import { NurseSymptomMonitoringModule } from './NurseSymptomMonitoringModule';
 import { NurseCommunicationModule } from './NurseCommunicationModule';
 import { NurseMaternalInfoModule } from './NurseMaternalInfoModule';
 import { NurseAlertsModule } from './NurseAlertsModule';
+import { NurseMedicationModule } from './NurseMedicationModule';
 import { PatientDetailModal } from './PatientDetailModal';
 import { SidebarNav } from '../ui/kit';
 import { UserMenu } from '../ui/UserMenu';
@@ -19,6 +20,7 @@ import {
   MessageSquare,
   FileText,
   Bell,
+  Pill,
   HeartHandshake,
   LogOut,
   Menu,
@@ -28,6 +30,7 @@ import {
 const MODULE_TITLES: Record<string, { title: string; subtitle: string }> = {
   dashboard: { title: 'Clinical dashboard', subtitle: 'Live overview of your assigned maternity caseload' },
   patients: { title: 'Patient roster', subtitle: 'Mothers under your care with risk stratification' },
+  medications: { title: 'Patient medications', subtitle: 'Review and manage medications for your assigned patients' },
   appointments: { title: 'Appointments', subtitle: 'WHO ANC schedule management and clinic bookings' },
   symptoms: { title: 'Symptom triage', subtitle: 'Review and respond to logged patient symptoms' },
   communication: { title: 'Follow-up messaging', subtitle: 'Direct communication with patients' },
@@ -39,6 +42,7 @@ export const NursePortalLayout: React.FC = () => {
   const {
     activeNurseModule,
     setActiveNurseModule,
+    setSelectedPatientId,
     nurseAlerts,
     symptoms,
     nurse,
@@ -47,6 +51,9 @@ export const NursePortalLayout: React.FC = () => {
   } = useMaternalCare();
 
   const [selectedPatientForModal, setSelectedPatientForModal] = useState<MotherProfile | null>(null);
+  const [patientChartInitialTab, setPatientChartInitialTab] = useState<
+    'symptoms' | 'vitals' | 'medications' | 'notes'
+  >('symptoms');
   const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
 
   const pendingAlertsCount = nurseAlerts.filter(a => !a.isResolved).length;
@@ -55,6 +62,7 @@ export const NursePortalLayout: React.FC = () => {
   const modules = [
     { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" />, badge: null, alert: false },
     { id: 'patients', label: 'Patients', icon: <Users className="w-4 h-4" />, badge: null, alert: false },
+    { id: 'medications', label: 'Medications', icon: <Pill className="w-4 h-4" />, badge: null, alert: false },
     { id: 'appointments', label: 'Appointments', icon: <Calendar className="w-4 h-4" />, badge: null, alert: false },
     { id: 'symptoms', label: 'Symptom triage', icon: <ClipboardList className="w-4 h-4" />, badge: pendingSymptomsCount, alert: false },
     { id: 'communication', label: 'Messaging', icon: <MessageSquare className="w-4 h-4" />, badge: null, alert: false },
@@ -64,8 +72,14 @@ export const NursePortalLayout: React.FC = () => {
 
   const header = MODULE_TITLES[activeNurseModule] ?? MODULE_TITLES.dashboard;
 
-  const handleOpenChat = (_patientId: string) => {
+  const handleOpenChat = (patientId: string) => {
+    setSelectedPatientId(patientId);
     setActiveNurseModule('communication');
+  };
+
+  const handleOpenPatientChart = (patient: MotherProfile) => {
+    setPatientChartInitialTab('symptoms');
+    setSelectedPatientForModal(patient);
   };
 
   const renderActiveModule = () => {
@@ -75,8 +89,17 @@ export const NursePortalLayout: React.FC = () => {
       case 'patients':
         return (
           <NursePatientManagementModule
-            onSelectPatientChart={(p) => setSelectedPatientForModal(p)}
+            onSelectPatientChart={handleOpenPatientChart}
             onOpenChat={handleOpenChat}
+          />
+        );
+      case 'medications':
+        return (
+          <NurseMedicationModule
+            onManagePatientMedications={(patient) => {
+              setPatientChartInitialTab('medications');
+              setSelectedPatientForModal(patient);
+            }}
           />
         );
       case 'appointments':
@@ -122,7 +145,7 @@ export const NursePortalLayout: React.FC = () => {
       <div className="flex items-center gap-3">
         {currentUser.avatar && (
           <img
-            src={nurse.avatar}
+            src={nurse.avatar || undefined}
             alt={nurse.name}
             className="w-8 h-8 rounded-full object-cover border border-ink-700 shrink-0"
           />
@@ -233,6 +256,7 @@ export const NursePortalLayout: React.FC = () => {
 
       <PatientDetailModal
         patient={selectedPatientForModal}
+        initialTab={patientChartInitialTab}
         onClose={() => setSelectedPatientForModal(null)}
         onOpenChat={handleOpenChat}
       />

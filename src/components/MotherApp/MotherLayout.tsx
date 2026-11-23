@@ -160,7 +160,7 @@ export const MotherLayout: React.FC<MotherLayoutProps> = ({
           <div className="flex items-center gap-2.5">
             <span className="relative shrink-0">
               <img
-                src={nurse.avatar}
+                src={nurse.avatar || undefined}
                 alt={nurse.name}
                 className="w-8 h-8 rounded-full object-cover border border-ink-200"
               />
@@ -282,8 +282,7 @@ export const MotherLayout: React.FC<MotherLayoutProps> = ({
         </div>
 
         <footer className="hidden lg:block border-t border-ink-200 bg-white px-10 py-4 text-[11px] text-ink-400 flex flex-wrap items-center justify-between gap-2">
-          <span>MAMA+ Maternal Care System · {mother.assignedFacility}</span>
-          <span>WHO &amp; FIGO aligned guidance · Your records stay encrypted</span>
+          <span>MAMA+ Maternal Care System. Every mother is cared for. WHO &amp; FIGO aligned.</span>
         </footer>
       </div>
 

@@ -32,6 +32,8 @@ export const NurseFacilityModule: React.FC = () => {
 
   // New Nurse Form State
   const [nurseName, setNurseName] = useState<string>('');
+  const [nurseEmail, setNurseEmail] = useState<string>('');
+  const [nursePassword, setNursePassword] = useState<string>('');
   const [nurseTitle, setNurseTitle] = useState<string>('Certified Nurse Midwife');
   const [nurseDepartment, setNurseDepartment] = useState<string>('Maternal-Fetal Triage');
   const [nursePhone, setNursePhone] = useState<string>('+254 700 ');
@@ -50,12 +52,18 @@ export const NurseFacilityModule: React.FC = () => {
   const [profNicUnit, setProfNicUnit] = useState<boolean>(hospital?.hasNicUnit ?? false);
   const [profOpen24, setProfOpen24] = useState<boolean>(hospital?.open24Hours ?? true);
 
-  const handleRegisterNurse = (e: React.FormEvent) => {
+  const handleRegisterNurse = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nurseName.trim()) return;
+    if (nursePassword.length < 8) {
+      window.alert('Set an initial password of at least 8 characters.');
+      return;
+    }
 
-    registerNurse({
+    await registerNurse({
       name: nurseName.trim(),
+      email: nurseEmail.trim(),
+      password: nursePassword,
       title: nurseTitle,
       department: nurseDepartment,
       facility: hospital?.name ?? 'St. Jude Maternal & Child Health Wing',
@@ -67,6 +75,8 @@ export const NurseFacilityModule: React.FC = () => {
 
     setShowNurseModal(false);
     setNurseName('');
+    setNurseEmail('');
+    setNursePassword('');
   };
 
   const handleSaveHospitalProfile = (e: React.FormEvent) => {
@@ -161,7 +171,7 @@ export const NurseFacilityModule: React.FC = () => {
               <div key={n.id} className="bg-white rounded-xl border border-ink-200 p-5 shadow-sm space-y-3">
                 <div className="flex items-start gap-3.5">
                   <img
-                    src={n.avatar}
+                    src={n.avatar || undefined}
                     alt={n.name}
                     className="w-13 h-13 rounded-full object-cover border-2 border-ink-200"
                   />
@@ -359,6 +369,30 @@ export const NurseFacilityModule: React.FC = () => {
                   value={nurseName}
                   onChange={(e) => setNurseName(e.target.value)}
                   required
+                  className="w-full px-3 py-2 rounded-lg border border-ink-300 text-ink-800 bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-ink-700 mb-1">Login Email</label>
+                <input
+                  type="email"
+                  value={nurseEmail}
+                  onChange={(e) => setNurseEmail(e.target.value)}
+                  required
+                  className="w-full px-3 py-2 rounded-lg border border-ink-300 text-ink-800 bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-ink-700 mb-1">Initial Password</label>
+                <input
+                  type="password"
+                  value={nursePassword}
+                  onChange={(e) => setNursePassword(e.target.value)}
+                  minLength={8}
+                  required
+                  autoComplete="new-password"
                   className="w-full px-3 py-2 rounded-lg border border-ink-300 text-ink-800 bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none"
                 />
               </div>

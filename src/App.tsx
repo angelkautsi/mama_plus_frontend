@@ -21,7 +21,9 @@ const AppContent: React.FC = () => {
 
   const [isEmergencyOpen, setIsEmergencyOpen] = useState<boolean>(false);
   // The landing page is the first view for signed-out visitors
-  const [showLanding, setShowLanding] = useState<boolean>(true);
+  const [showLanding, setShowLanding] = useState<boolean>(
+    () => !new URLSearchParams(window.location.search).has('reset_token')
+  );
   const [loginRole, setLoginRole] = useState<'mother' | 'nurse' | 'admin' | undefined>(undefined);
 
   /* ---------------- Unauthenticated: landing page + sign-in ---------------- */

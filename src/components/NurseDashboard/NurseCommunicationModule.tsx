@@ -19,12 +19,16 @@ export const NurseCommunicationModule: React.FC = () => {
     roster,
     mother,
     nurse,
-    nurseSendPatientMessage
+    nurseSendPatientMessage,
+    selectedPatientId,
+    setSelectedPatientId,
+    loadNursePatientMessages,
   } = useMaternalCare();
 
-  const [selectedPatientId, setSelectedPatientId] = useState<string>(mother.id);
   const [inputText, setInputText] = useState<string>('');
   const [isPriority, setIsPriority] = useState<boolean>(false);
+  const [isLoadingThread, setIsLoadingThread] = useState<boolean>(false);
+  const [threadError, setThreadError] = useState<string>('');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -32,11 +36,34 @@ export const NurseCommunicationModule: React.FC = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  const activePatient = roster.find(p => p.id === selectedPatientId) || mother;
+  useEffect(() => {
+    if (!roster.length) return;
+    if (!roster.some(patient => patient.id === selectedPatientId)) {
+      setSelectedPatientId(roster[0].id);
+      return;
+    }
+
+    let isCurrent = true;
+    setIsLoadingThread(true);
+    setThreadError('');
+    loadNursePatientMessages(selectedPatientId)
+      .catch(() => {
+        if (isCurrent) setThreadError('Unable to load this patient’s conversation. Please try again.');
+      })
+      .finally(() => {
+        if (isCurrent) setIsLoadingThread(false);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [selectedPatientId, roster]);
+
+  const activePatient = roster.find(p => p.id === selectedPatientId) || roster[0] || mother;
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputText.trim()) return;
+    if (!inputText.trim() || !roster.some(patient => patient.id === selectedPatientId)) return;
 
     nurseSendPatientMessage(selectedPatientId, inputText.trim(), isPriority);
     setInputText('');
@@ -90,10 +117,11 @@ export const NurseCommunicationModule: React.FC = () => {
             {roster.map((p) => {
               const isSelected = p.id === selectedPatientId;
               return (
-                <div
+                <button
+                  type="button"
                   key={p.id}
                   onClick={() => setSelectedPatientId(p.id)}
-                  className={`p-3 rounded-lg border transition-all cursor-pointer text-xs ${
+                  className={`w-full text-left p-3 rounded-lg border transition-all cursor-pointer text-xs ${
                     isSelected
                       ? 'bg-ink-50 border-ink-900 ring-1 ring-ink-200'
                       : 'bg-ink-50 border-ink-200 hover:bg-ink-100'
@@ -106,9 +134,12 @@ export const NurseCommunicationModule: React.FC = () => {
                     </span>
                   </div>
                   <p className="text-[11px] text-ink-500 truncate mt-0.5 tabular-nums">{p.phone}</p>
-                </div>
+                </button>
               );
             })}
+            {roster.length === 0 && (
+              <p className="text-xs text-ink-500">No patients are currently assigned to your care.</p>
+            )}
           </div>
         </div>
 
@@ -139,7 +170,20 @@ export const NurseCommunicationModule: React.FC = () => {
 
           {/* Messages Scroll Area */}
           <div className="flex-1 p-5 overflow-y-auto space-y-3.5">
-            {messages.map((msg) => {
+            {isLoadingThread && (
+              <p className="text-center text-xs text-ink-500">Loading {activePatient.name}’s conversation…</p>
+            )}
+            {threadError && (
+              <p role="alert" className="rounded-lg bg-brand-50 p-3 text-center text-xs text-brand-700">
+                {threadError}
+              </p>
+            )}
+            {!isLoadingThread && !threadError && messages.length === 0 && roster.length > 0 && (
+              <p className="text-center text-xs text-ink-500">
+                No messages in the conversation with {activePatient.name} yet.
+              </p>
+            )}
+            {!isLoadingThread && !threadError && messages.map((msg) => {
               const isNurse = msg.senderRole === 'nurse';
               const isSystem = msg.senderRole === 'system';
 

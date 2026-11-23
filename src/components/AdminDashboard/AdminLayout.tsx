@@ -88,7 +88,7 @@ export const AdminLayout: React.FC = () => {
     <div className="px-5 py-4 border-t border-ink-200">
       <div className="flex items-center gap-3">
         <img
-          src={currentUser.avatar}
+          src={currentUser.avatar || undefined}
           alt={currentUser.name}
           className="w-8 h-8 rounded-full object-cover border border-ink-200 shrink-0"
         />

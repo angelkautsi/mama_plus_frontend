@@ -1,56 +1,24 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useMaternalCare } from '../../context/MaternalCareContext';
 import { Medication } from '../../types';
 import {
   Pill,
   CheckCircle2,
-  Clock,
-  Plus,
   Flame,
   ShieldCheck,
-  AlertCircle,
-  Sparkles,
-  Info,
-  Calendar
+  Info
 } from 'lucide-react';
 
 export const MedicationTracker: React.FC = () => {
   const {
     medications,
-    toggleMedicationDose,
-    addMedication
+    toggleMedicationDose
   } = useMaternalCare();
-
-  const [showAddModal, setShowAddModal] = useState<boolean>(false);
-  const [name, setName] = useState<string>('');
-  const [dosage, setDosage] = useState<string>('');
-  const [frequency, setFrequency] = useState<string>('Once daily');
-  const [purpose, setPurpose] = useState<string>('');
-  const [time, setTime] = useState<string>('08:00 AM');
 
   const totalDosesToday = medications.reduce((acc, m) => acc + m.takenToday.length, 0);
   const takenDosesToday = medications.reduce((acc, m) => acc + m.takenToday.filter(Boolean).length, 0);
-  const adherencePercent = totalDosesToday > 0 ? Math.round((takenDosesToday / totalDosesToday) * 100) : 100;
+  const adherencePercent = totalDosesToday > 0 ? Math.round((takenDosesToday / totalDosesToday) * 100) : 0;
   const bestStreak = Math.max(...medications.map(m => m.streakDays), 0);
-
-  const handleAddMed = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) return;
-
-    addMedication({
-      name,
-      dosage,
-      frequency,
-      timeOfDay: [time],
-      purpose,
-      safetyCategory: 'A',
-    });
-
-    setShowAddModal(false);
-    setName('');
-    setDosage('');
-    setPurpose('');
-  };
 
   return (
     <div className="space-y-6 pb-12">
@@ -75,13 +43,9 @@ export const MedicationTracker: React.FC = () => {
           </div>
         </div>
 
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="px-4 py-2.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add Supplement</span>
-        </button>
+        <p className="max-w-xs text-right text-xs text-ink-500">
+          Your nurse manages your prescribed medications and supplements. You can mark each scheduled dose as taken.
+        </p>
       </div>
 
       {/* Adherence & Streak Stats Banner */}
@@ -117,11 +81,11 @@ export const MedicationTracker: React.FC = () => {
             <ShieldCheck className="w-6 h-6" />
           </div>
           <div>
-            <span className="text-xs text-ink-500 font-medium">Nurse Chart Sync</span>
+            <span className="text-xs text-ink-500 font-medium">Care Team Updates</span>
             <p className="text-sm font-bold text-ink-900 mt-1">
-              Active Monitoring
+              Dose tracking
             </p>
-            <span className="text-[11px] text-emerald-700 font-semibold">Nurse Grace Notified</span>
+            <span className="text-[11px] text-emerald-700 font-semibold">Your nurse manages this regimen</span>
           </div>
         </div>
       </div>
@@ -133,7 +97,11 @@ export const MedicationTracker: React.FC = () => {
         </h2>
 
         <div className="space-y-3">
-          {medications.map((med) => (
+          {medications.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-ink-300 p-5 text-sm text-ink-500">
+              No medications or supplements have been assigned yet. Your nurse can add them to your care plan.
+            </p>
+          ) : medications.map((med) => (
             <div
               key={med.id}
               className="p-5 rounded-lg bg-ink-50 border border-ink-200/80 hover:border-ink-300 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -178,7 +146,6 @@ export const MedicationTracker: React.FC = () => {
                             : 'bg-white text-ink-700 border border-ink-300 hover:border-emerald-500'
                         }`}
                       >
-                        <CheckCircle2 className={`w-4 h-4 ${isTaken ? 'text-white' : 'text-ink-400'}`} />
                         <span>{timeStr}</span>
                         {isTaken && <span className="text-[10px] uppercase font-bold">(Taken)</span>}
                       </button>
@@ -239,85 +206,6 @@ export const MedicationTracker: React.FC = () => {
         </div>
       </div>
 
-      {/* Add Medication Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-ink-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-lg border border-ink-200 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold text-lg text-ink-900">Add Prenatal Supplement</h3>
-              <button
-                onClick={() => setShowAddModal(false)}
-                className="text-ink-400 hover:text-ink-600 text-xl font-bold"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleAddMed} className="space-y-3 text-xs sm:text-sm">
-              <div>
-                <label className="block font-semibold text-ink-700 mb-1">Supplement / Medicine Name</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Omega-3 DHA Prenatal"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                  className="w-full px-3 py-2 rounded-lg bg-white border border-ink-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none text-ink-800"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-ink-700 mb-1">Dosage</label>
-                <input
-                  type="text"
-                  placeholder="e.g. 200 mg DHA"
-                  value={dosage}
-                  onChange={(e) => setDosage(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-white border border-ink-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none text-ink-800"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-ink-700 mb-1">Intended Purpose</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Fetal brain & eye development"
-                  value={purpose}
-                  onChange={(e) => setPurpose(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-white border border-ink-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none text-ink-800"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-ink-700 mb-1">Reminder Time</label>
-                <input
-                  type="text"
-                  value={time}
-                  onChange={(e) => setTime(e.target.value)}
-                  placeholder="08:00 AM"
-                  className="w-full px-3 py-2 rounded-lg bg-white border border-ink-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none text-ink-800"
-                />
-              </div>
-
-              <div className="pt-2 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 bg-ink-100 hover:bg-ink-200 text-ink-700 rounded-lg font-semibold text-xs"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-lg font-semibold text-xs shadow-sm"
-                >
-                  Save Supplement
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

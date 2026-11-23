@@ -35,10 +35,18 @@ export const UserManagementModule: React.FC = () => {
   // New user form state
   const [newName, setNewName] = useState<string>('');
   const [newEmail, setNewEmail] = useState<string>('');
+  const [newPassword, setNewPassword] = useState<string>('');
   const [newRole, setNewRole] = useState<UserRole>('mother');
   const [newPhone, setNewPhone] = useState<string>('');
   const [newAssignedNurseId, setNewAssignedNurseId] = useState<string>('nurse-01');
   const [newGestationWeek, setNewGestationWeek] = useState<number>(20);
+  const [newAge, setNewAge] = useState<string>('');
+  const [newDueDate, setNewDueDate] = useState<string>('');
+  const [newGravida, setNewGravida] = useState<string>('');
+  const [newPara, setNewPara] = useState<string>('');
+  const [newBloodType, setNewBloodType] = useState<string>('');
+  const [newAllergies, setNewAllergies] = useState<string>('');
+  const [newMedicalConditions, setNewMedicalConditions] = useState<string>('');
   const [newDepartment, setNewDepartment] = useState<string>('Antenatal Triage');
 
   const filteredUsers = users.filter((u) => {
@@ -49,15 +57,20 @@ export const UserManagementModule: React.FC = () => {
     return matchesSearch && matchesRole;
   });
 
-  const handleCreateUser = (e: React.FormEvent) => {
+  const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim() || !newEmail.trim()) return;
+    if (newPassword.length < 8) {
+      window.alert('Set an initial password of at least 8 characters.');
+      return;
+    }
 
     const assignedNurse = nursesList.find(n => n.id === newAssignedNurseId);
 
-    createUser({
+    await createUser({
       name: newName.trim(),
       email: newEmail.trim(),
+      password: newPassword,
       role: newRole,
       status: 'active',
       phone: newPhone.trim() || '+254 700 000 000',
@@ -70,13 +83,32 @@ export const UserManagementModule: React.FC = () => {
       assignedNurseName: newRole === 'mother' ? assignedNurse?.name : undefined,
       assignedFacilityName: facilities[0].name,
       gestationWeek: newRole === 'mother' ? newGestationWeek : undefined,
+      age: newRole === 'mother' && newAge ? Number(newAge) : undefined,
+      dueDate: newRole === 'mother' ? newDueDate : undefined,
+      gravida: newRole === 'mother' && newGravida ? Number(newGravida) : undefined,
+      para: newRole === 'mother' && newPara ? Number(newPara) : undefined,
+      bloodType: newRole === 'mother' ? newBloodType : undefined,
+      allergies: newRole === 'mother'
+        ? newAllergies.split(',').map(item => item.trim()).filter(Boolean)
+        : undefined,
+      medicalConditions: newRole === 'mother'
+        ? newMedicalConditions.split(',').map(item => item.trim()).filter(Boolean)
+        : undefined,
       department: newRole === 'nurse' ? newDepartment : undefined,
     });
 
     setShowAddModal(false);
     setNewName('');
     setNewEmail('');
+    setNewPassword('');
     setNewPhone('');
+    setNewAge('');
+    setNewDueDate('');
+    setNewGravida('');
+    setNewPara('');
+    setNewBloodType('');
+    setNewAllergies('');
+    setNewMedicalConditions('');
   };
 
   return (
@@ -161,7 +193,7 @@ export const UserManagementModule: React.FC = () => {
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-3">
                         <img
-                          src={u.avatar}
+                          src={u.avatar || undefined}
                           alt={u.name}
                           className="w-10 h-10 rounded-full object-cover border border-ink-200"
                         />
@@ -248,7 +280,7 @@ export const UserManagementModule: React.FC = () => {
       {/* Provision User Modal */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 bg-ink-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-xl border border-ink-200 space-y-4">
+          <div className="max-h-[90vh] overflow-y-auto bg-white rounded-xl max-w-md w-full p-6 shadow-xl border border-ink-200 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-lg text-ink-900">Provision New MAMA+ User</h3>
               <button
@@ -280,6 +312,19 @@ export const UserManagementModule: React.FC = () => {
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
                   required
+                  className="w-full px-3.5 py-2 rounded-lg border border-ink-300 text-ink-800 bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-ink-700 mb-1">Initial Password</label>
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  minLength={8}
+                  required
+                  autoComplete="new-password"
                   className="w-full px-3.5 py-2 rounded-lg border border-ink-300 text-ink-800 bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none"
                 />
               </div>
@@ -318,6 +363,82 @@ export const UserManagementModule: React.FC = () => {
                       max={42}
                       value={newGestationWeek}
                       onChange={(e) => setNewGestationWeek(parseInt(e.target.value, 10))}
+                      className="w-full px-3.5 py-2 rounded-lg border border-ink-300 text-ink-800 bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold text-ink-700 mb-1">Age</label>
+                      <input
+                        type="number"
+                        min={10}
+                        max={70}
+                        value={newAge}
+                        onChange={event => setNewAge(event.target.value)}
+                        className="w-full px-3.5 py-2 rounded-lg border border-ink-300 text-ink-800 bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-ink-700 mb-1">Blood group</label>
+                      <select
+                        value={newBloodType}
+                        onChange={event => setNewBloodType(event.target.value)}
+                        className="w-full px-3.5 py-2 rounded-lg border border-ink-300 text-ink-800 bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none"
+                      >
+                        <option value="">Not provided</option>
+                        {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(type => (
+                          <option key={type} value={type}>{type}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-ink-700 mb-1">Estimated due date</label>
+                      <input
+                        type="date"
+                        value={newDueDate}
+                        onChange={event => setNewDueDate(event.target.value)}
+                        className="w-full px-3.5 py-2 rounded-lg border border-ink-300 text-ink-800 bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-ink-700 mb-1">Pregnancy number (gravida)</label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={newGravida}
+                        onChange={event => setNewGravida(event.target.value)}
+                        className="w-full px-3.5 py-2 rounded-lg border border-ink-300 text-ink-800 bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-ink-700 mb-1">Previous births (para)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={newPara}
+                        onChange={event => setNewPara(event.target.value)}
+                        className="w-full px-3.5 py-2 rounded-lg border border-ink-300 text-ink-800 bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-ink-700 mb-1">Allergies</label>
+                    <input
+                      type="text"
+                      value={newAllergies}
+                      onChange={event => setNewAllergies(event.target.value)}
+                      placeholder="Separate multiple allergies with commas"
+                      className="w-full px-3.5 py-2 rounded-lg border border-ink-300 text-ink-800 bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-ink-700 mb-1">Medical conditions</label>
+                    <input
+                      type="text"
+                      value={newMedicalConditions}
+                      onChange={event => setNewMedicalConditions(event.target.value)}
+                      placeholder="Separate multiple conditions with commas"
                       className="w-full px-3.5 py-2 rounded-lg border border-ink-300 text-ink-800 bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none"
                     />
                   </div>

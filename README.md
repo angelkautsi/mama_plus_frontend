@@ -1,10 +1,10 @@
 # MAMA+ — Hospital Maternal Care System
 
-A maternal care platform for hospitals, connecting **expectant mothers**, **nurses**, and **IT administrators** through three strictly separated portals.
+A maternal care platform for hospitals, connecting expectant mothers, nurses, and IT administrators through three strictly separated portals.
 
 ## Design system
 
-Clinical 60 / 30 / 10 color system — flat solid colors, no gradients:
+Colour pallette:
 
 | Layer | Token family | Usage |
 |---|---|---|
@@ -31,12 +31,27 @@ portal with its own layout, navigation and permissions.
 
 ## Run locally
 
+Start the FastAPI backend from the project root (with its Python dependencies
+installed and `backend/.env` configured with `JWT_SECRET_KEY`):
+
+```bash
+uvicorn backend.main:app --reload --port 8000
+```
+
+Then start the frontend in a second terminal:
+
 ```bash
 npm install
 npm run dev      # http://localhost:3000
 ```
 
-Demo accounts (password `demo1234`):
+The frontend forwards `/api/users/*` requests to FastAPI. Set `BACKEND_URL` if
+the API is not at `http://127.0.0.1:8000`. Account registration and login use
+the backend database; the demo accounts below are local UI examples and are
+not automatically created in that database (the backend's registration route
+creates patient accounts).
+
+Local demo accounts (password `demo1234`):
 
 | Role | Email |
 |---|---|

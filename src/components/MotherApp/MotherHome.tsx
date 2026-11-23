@@ -30,8 +30,6 @@ export const MotherHome: React.FC<MotherHomeProps> = ({ onNavigateTab, onOpenEme
     symptoms,
     appointments,
     medications,
-    waterGlasses,
-    incrementWater,
     emergencyAlertActive
   } = useMaternalCare();
 
@@ -58,6 +56,10 @@ export const MotherHome: React.FC<MotherHomeProps> = ({ onNavigateTab, onOpenEme
 
   return (
     <div className="space-y-6 pb-12">
+      <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-ink-900">
+        Hello mama,
+      </h1>
+
       {/* Emergency Active Warning Banner */}
       {emergencyAlertActive && (
         <div className="bg-brand-50 border border-brand-200 border-l-4 border-l-brand-500 rounded-xl p-4 flex items-start justify-between gap-3 text-brand-900 animate-pulse">
@@ -283,7 +285,7 @@ export const MotherHome: React.FC<MotherHomeProps> = ({ onNavigateTab, onOpenEme
 
             <div className="flex items-center gap-3.5">
               <img
-                src={nurse.avatar}
+                src={nurse.avatar || undefined}
                 alt={nurse.name}
                 className="w-13 h-13 rounded-xl object-cover border-2 border-ink-200 shadow-sm"
               />
@@ -312,49 +314,20 @@ export const MotherHome: React.FC<MotherHomeProps> = ({ onNavigateTab, onOpenEme
           </div>
         </div>
 
-        {/* Daily Hydration Quick Tracker */}
+        {/* Daily Hydration Reminder */}
         <div className="bg-white rounded-2xl border border-ink-200 p-5 shadow-sm flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-bold text-ink-900 uppercase tracking-wider flex items-center gap-1.5">
                 <Droplets className="w-4 h-4 text-ink-500" />
-                Amniotic Fluid Hydration
-              </span>
-              <span className="text-xs font-bold text-ink-600 bg-ink-100 px-2 py-0.5 rounded-full tabular-nums">
-                {waterGlasses} of 10 Glasses ({(waterGlasses * 250) / 1000}L)
+                Daily hydration
               </span>
             </div>
 
-            <p className="text-xs text-ink-600 mb-3">
-              Adequate hydration supports amniotic fluid renewal, reduces maternal urinary infections, and eases constipation.
+            <h3 className="text-lg font-bold text-ink-900">Have you had enough water today?</h3>
+            <p className="mt-2 text-xs leading-relaxed text-ink-600">
+              Drinking enough water helps prevent dehydration, supports your increased blood volume and amniotic fluid, and can ease constipation. Sip regularly and follow any fluid advice from your healthcare provider.
             </p>
-
-            {/* Visual Glass Counter */}
-            <div className="grid grid-cols-5 gap-2 py-1">
-              {Array.from({ length: 10 }).map((_, idx) => (
-                <div
-                  key={idx}
-                  onClick={() => idx < waterGlasses ? {} : incrementWater()}
-                  className={`h-11 rounded-lg flex items-center justify-center cursor-pointer transition-all ${
-                    idx < waterGlasses
-                      ? 'bg-ink-700 text-white'
-                      : 'bg-ink-50 text-ink-300 border border-dashed border-ink-200 hover:border-ink-400'
-                  }`}
-                >
-                  <Droplets className="w-4 h-4" />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-ink-100 flex items-center justify-between">
-            <span className="text-xs text-ink-500">Tap glass to log +250ml</span>
-            <button
-              onClick={incrementWater}
-              className="inline-flex items-center gap-1 text-xs font-bold text-ink-700 hover:text-ink-800 bg-white border border-ink-200 hover:bg-ink-50 px-3 py-1.5 rounded-lg transition-colors"
-            >
-              <span>+ Log 1 Glass</span>
-            </button>
           </div>
         </div>
       </div>

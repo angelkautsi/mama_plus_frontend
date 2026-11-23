@@ -1,4 +1,5 @@
 import express from 'express';
+import type { Request, Response } from 'express';
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -11,8 +12,46 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const BACKEND_URL = (process.env.BACKEND_URL || 'http://127.0.0.1:8000')
+  .replace(/\/+$/, '');
 
 app.use(express.json());
+
+const proxyToFastApi = async (req: Request, res: Response) => {
+  const backendPath = req.originalUrl.replace(/^\/api/, '');
+  const headers = new Headers();
+  const contentType = req.header('content-type');
+  const authorization = req.header('authorization');
+
+  if (contentType) headers.set('content-type', contentType);
+  if (authorization) headers.set('authorization', authorization);
+
+  try {
+    const backendResponse = await fetch(`${BACKEND_URL}${backendPath}`, {
+      method: req.method,
+      headers,
+      body: req.method === 'GET' || req.method === 'HEAD'
+        ? undefined
+        : JSON.stringify(req.body),
+    });
+
+    res.status(backendResponse.status);
+    const responseContentType = backendResponse.headers.get('content-type');
+    const authenticateHeader = backendResponse.headers.get('www-authenticate');
+
+    if (responseContentType) res.setHeader('content-type', responseContentType);
+    if (authenticateHeader) {
+      res.setHeader('www-authenticate', authenticateHeader);
+    }
+
+    res.send(Buffer.from(await backendResponse.arrayBuffer()));
+  } catch (error) {
+    console.error('FastAPI request failed:', error);
+    res.status(502).json({ detail: 'Unable to reach the MAMA+ API backend.' });
+  }
+};
+
+app.use('/api/users', proxyToFastApi);
 
 // Initialize GoogleGenAI with required aistudio-build telemetry header
 const apiKey = process.env.GEMINI_API_KEY;
@@ -190,34 +229,109 @@ DO NOT DIAGNOSE. Provide clear non-pharmacological relief, danger-sign threshold
   }
 });
 
+const createMalawiLocalMealPlan = (
+  cravings: string,
+  allergies: string[],
+  dietaryPreferences: string
+) => {
+  const craving = cravings.trim();
+  const normalizedCraving = craving.toLowerCase();
+  const allergyTerms = allergies.map(allergy => allergy.toLowerCase());
+  const hasAllergy = (...foods: string[]) => allergyTerms.some(allergy =>
+    foods.some(food => allergy.includes(food) || food.includes(allergy))
+  );
+  const proteinOptions = [
+    { food: 'beans or pigeon peas', terms: ['bean', 'pea', 'legume'], plant: true },
+    { food: 'fully cooked egg', terms: ['egg'], plant: false },
+    { food: 'fully cooked local fish such as usipa', terms: ['fish', 'usipa'], plant: false },
+    { food: 'groundnut relish', terms: ['groundnut', 'peanut', 'nut'], plant: true },
+  ].filter(option =>
+    !hasAllergy(...option.terms)
+    && (!/plant|vegetarian/i.test(dietaryPreferences) || option.plant)
+  );
+  const protein = proteinOptions[0]?.food
+    || 'a protein food you have confirmed is safe for you with your healthcare provider';
+  const safeFruit = hasAllergy('banana', 'pawpaw', 'papaya')
+    ? 'a ripe seasonal fruit you know is safe for you'
+    : 'a ripe banana or pawpaw';
+  const localStaple = hasAllergy('maize', 'corn') ? 'cassava or sweet potato' : 'nsima';
+  const breakfastPorridge = hasAllergy('maize', 'corn')
+    ? 'Millet porridge'
+    : 'Maize or millet porridge';
+  let cravingOption = `If you want a snack, have ${safeFruit}.`;
+
+  if (/sweet|sugary|dessert|chocolate|cake/.test(normalizedCraving)) {
+    cravingOption = `For a sweet craving, choose ${safeFruit}; seasonal mango is another option if safe for you. A small homemade treat made without your allergens can be an occasional option.`;
+  } else if (/tangy|sour|citrus|lemon|orange/.test(normalizedCraving)) {
+    cravingOption = `For a tangy craving, try ${hasAllergy('orange', 'citrus', 'lemon') ? 'a tangy seasonal fruit you know is safe for you' : 'seasonal guava or orange'}; a little lemon can add tang if it does not trigger heartburn.`;
+  } else if (/spicy|hot|chilli|chili|pepper/.test(normalizedCraving)) {
+    cravingOption = 'For a spicy craving, add a little chilli to a cooked relish made with foods that are safe for you, if you enjoy it and it does not worsen heartburn.';
+  } else if (craving) {
+    cravingOption = `For your craving (${craving}), choose a familiar, safely prepared local food that fits it; avoid anything that is not food, and tell your nurse if you crave soil, clay, or chalk.`;
+  }
+
+  return {
+    keyNutrients: [
+      { name: 'Iron and folate', purpose: 'Support healthy blood and your baby’s growth.', sources: 'Well-cooked local leafy greens and prescribed antenatal supplements; choose foods that are safe for your allergies' },
+      { name: 'Protein', purpose: 'Supports the growth and repair of both mother and baby.', sources: `${protein}; choose only foods that are safe for your allergies` },
+      { name: 'Hydration', purpose: 'Helps prevent dehydration and supports normal pregnancy changes.', sources: 'Safe drinking water throughout the day' },
+    ],
+    cautionFoods: [
+      'Avoid raw or undercooked eggs, meat, and fish; cook them thoroughly.',
+      'Wash produce and use safe drinking water.',
+      'Avoid alcohol, and follow your clinician’s advice about supplements and any medical diet.',
+    ],
+    mealInspirations: [
+      { meal: 'Breakfast', idea: `${breakfastPorridge} with ${safeFruit}. Choose an optional protein only from foods you know are safe for your allergies.` },
+      { meal: 'Lunch', idea: `${localStaple} with ${protein} and well-cooked pumpkin leaves, rape, or other local greens.` },
+      { meal: 'Supper', idea: `Sweet potato or cassava with ${protein} and cooked local vegetables. ${cravingOption}` },
+    ],
+  };
+};
+
 // 3. Nutrition & Micronutrient Guide API
 app.post('/api/nutrition', async (req: Request, res: Response) => {
   try {
-    const { gestationWeek, trimester, dietaryPreferences, concerns } = req.body;
+    const {
+      gestationWeek,
+      trimester,
+      dietaryPreferences,
+      concerns,
+      cravings,
+      allergies,
+      medicalConditions,
+    } = req.body;
+    const mealPreference = typeof dietaryPreferences === 'string'
+      ? dietaryPreferences.slice(0, 200)
+      : 'Balanced local meals';
+    const mealConcerns = typeof concerns === 'string' ? concerns.slice(0, 200) : '';
+    const mealCravings = typeof cravings === 'string' ? cravings.slice(0, 200) : '';
+    const patientAllergies = Array.isArray(allergies)
+      ? allergies.filter((item: unknown): item is string => typeof item === 'string').slice(0, 20)
+      : [];
+    const patientConditions = Array.isArray(medicalConditions)
+      ? medicalConditions.filter((item: unknown): item is string => typeof item === 'string').slice(0, 20)
+      : [];
 
     if (!ai) {
-      return res.json({
-        keyNutrients: [
-          { name: 'Elemental Iron & Folate', purpose: 'Supports expanding blood volume and fetal brain/spine neural tube health.', sources: 'Dark leafy greens, lentils, lean poultry, citrus fruits' },
-          { name: 'Calcium & Vitamin D', purpose: 'Nourishes developing bones and maintains maternal dental/bone density.', sources: 'Fortified dairy/plant milk, sesame seeds, yogurt' },
-          { name: 'Hydration Target', purpose: 'Amniotic fluid renewal and reduced urinary tract infection risk.', sources: '2.5 to 3 Litres of clean water daily' }
-        ],
-        cautionFoods: ['Unpasteurized cheeses', 'Raw or undercooked meats and eggs', 'High mercury fish (shark, swordfish)', 'Excessive caffeine (>200mg/day)'],
-        mealInspirations: [
-          { meal: 'Morning Wellness', idea: 'Oatmeal cooked with chia seeds, banana slices, and a dash of cinnamon with boiled egg.' },
-          { meal: 'Nourishing Lunch', idea: 'Steamed greens, brown rice or ugali, and lentil stew with avocado slices.' },
-          { meal: 'Gentle Dinner', idea: 'Light vegetable soup with soft sweet potatoes and grilled fish or tofu.' }
-        ]
-      });
+      return res.json(createMalawiLocalMealPlan(
+        mealCravings,
+        patientAllergies,
+        mealPreference
+      ));
     }
 
     const response = await ai.models.generateContent({
       model: 'gemini-3.8-flash',
       contents: `Generate personalized maternal nutrition guidance for Week ${gestationWeek || 24} (Trimester ${trimester || 2}).
-Dietary Preferences: ${dietaryPreferences || 'Balanced / Omni'}
-Specific Needs / Discomforts: ${concerns || 'None reported'}
+The mother is in Malawi. Make all meal ideas realistic, affordable, and commonly available in Malawian markets and homes. Prefer local staples and produce such as nsima/maize, cassava, sweet potato, beans, pigeon peas, groundnuts, eggs, seasonal banana/pawpaw/mango/guava, and locally available leafy greens (fully cooked). Fully cook fish such as usipa; do not assume salmon, quinoa, imported berries, chia, or other specialty foods are accessible. Offer substitutions using familiar local foods.
+Dietary preference: ${mealPreference || 'Balanced local meals'}
+Other meal needs or discomforts: ${mealConcerns || 'None provided'}
+The mother's stated craving today: ${mealCravings || 'No specific craving provided'}. If a craving is given (for example sweet, tangy, or spicy), incorporate a safe, practical local option that genuinely addresses it in one meal or snack suggestion; do not ignore or merely repeat the craving.
+Known allergies: ${patientAllergies.length ? patientAllergies.join(', ') : 'None recorded'}. Do not include these foods or suggest them as substitutions.
+Known medical conditions: ${patientConditions.length ? patientConditions.join(', ') : 'None recorded'}. Do not diagnose or prescribe. Avoid claiming a universal calorie target or guaranteed amniotic-fluid effect. For non-food cravings such as soil, clay, or chalk, advise the mother to tell her healthcare provider and do not suggest eating them.
 
-Return a structured JSON with keyNutrients, cautionFoods, and 3 simple, accessible meal ideas.`,
+Return structured JSON with keyNutrients, cautionFoods, and 3 practical mealInspirations for breakfast, lunch, and supper. Include preparation that is safe in pregnancy and make each idea actionable using everyday local ingredients.`,
       config: {
         responseMimeType: 'application/json',
         responseSchema: {
@@ -263,6 +377,8 @@ Return a structured JSON with keyNutrients, cautionFoods, and 3 simple, accessib
     return res.status(500).json({ error: 'Failed to generate nutrition advice' });
   }
 });
+
+app.use('/api', proxyToFastApi);
 
 // Production or Dev Vite Serving
 async function startServer() {

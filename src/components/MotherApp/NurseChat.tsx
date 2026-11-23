@@ -76,7 +76,7 @@ export const NurseChat: React.FC<NurseChatProps> = ({ onOpenEmergency }) => {
         <div className="flex items-center gap-3.5">
           <div className="relative">
             <img
-              src={nurse.avatar}
+              src={nurse.avatar || undefined}
               alt={nurse.name}
               className="w-13 h-13 rounded-xl object-cover border-2 border-ink-200 shadow-sm"
             />
