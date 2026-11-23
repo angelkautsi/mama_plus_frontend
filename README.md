@@ -29,8 +29,8 @@ Typography: Plus Jakarta Sans. Shared component kit: `src/components/ui/kit.tsx`
 Each role signs in from `src/components/Auth/LoginScreen.tsx` and lands in a separate
 portal with its own layout, navigation and permissions.
 
-## Run locally
 
+<<<<<<< HEAD
 Start the FastAPI backend from the project root (with its Python dependencies
 installed and `backend/.env` configured with `JWT_SECRET_KEY`):
 
@@ -58,3 +58,4 @@ Local demo accounts (password `demo1234`):
 | Patient | amani.nduta@gmail.com |
 | Nurse | grace.mwangi@stjude.org |
 | Administrator | admin@mamaplus.health |
+=======
