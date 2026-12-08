@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useMaternalCare } from '../../context/MaternalCareContext';
-import { ChevronDown, LogOut, ShieldCheck, Baby, Stethoscope } from 'lucide-react';
+import { ChevronDown, LogOut, ShieldCheck, Baby, Stethoscope, UserRound } from 'lucide-react';
+import { MyProfileDialog } from './MyProfileDialog';
+import { UserAvatar } from './UserAvatar';
 
 const ROLE_META = {
   admin: { label: 'Administrator', icon: ShieldCheck, portal: 'Administration Console' },
@@ -10,8 +12,6 @@ const ROLE_META = {
 
 interface UserMenuProps {
   variant?: 'light' | 'dark';
-  /** Header sits on a colored/empty panel for some roles */
-  avatarSrc?: string;
 }
 
 /**
@@ -20,9 +20,10 @@ interface UserMenuProps {
  * "Sign out" returns to the role-selection login screen where the
  * other portals (Patient / Nurse / Administrator) are reachable.
  */
-export const UserMenu: React.FC<UserMenuProps> = ({ variant = 'light', avatarSrc }) => {
+export const UserMenu: React.FC<UserMenuProps> = ({ variant = 'light' }) => {
   const { currentUser, logout } = useMaternalCare();
   const [open, setOpen] = useState<boolean>(false);
+  const [profileOpen, setProfileOpen] = useState<boolean>(false);
 
   const meta = ROLE_META[currentUser.role];
   const RoleIcon = meta.icon;
@@ -39,10 +40,10 @@ export const UserMenu: React.FC<UserMenuProps> = ({ variant = 'light', avatarSrc
             : 'bg-white text-ink-800 hover:bg-ink-50 border border-ink-200'
         }`}
       >
-        <img
-          src={(avatarSrc || currentUser.avatar) || undefined}
-          alt={currentUser.name}
-          className="w-7 h-7 rounded-full object-cover border border-ink-200"
+        <UserAvatar
+          src={currentUser.avatar}
+          name={currentUser.name}
+          className="h-7 w-7 border border-ink-200 text-[10px]"
         />
         <span className="hidden md:block text-left leading-tight">
           <span className={`block text-xs font-bold ${active ? 'text-white' : 'text-ink-900'}`}>
@@ -71,10 +72,10 @@ export const UserMenu: React.FC<UserMenuProps> = ({ variant = 'light', avatarSrc
           >
             {/* Account identity */}
             <div className="p-3.5 border-b border-ink-200 flex items-center gap-3">
-              <img
-                src={(avatarSrc || currentUser.avatar) || undefined}
-                alt={currentUser.name}
-                className="w-9 h-9 rounded-full object-cover border border-ink-200"
+              <UserAvatar
+                src={currentUser.avatar}
+                name={currentUser.name}
+                className="h-9 w-9 border border-ink-200 text-xs"
               />
               <div className="min-w-0">
                 <p className="text-xs font-bold text-ink-900 truncate">{currentUser.name}</p>
@@ -102,6 +103,14 @@ export const UserMenu: React.FC<UserMenuProps> = ({ variant = 'light', avatarSrc
             </p>
 
             <button
+              onClick={() => { setOpen(false); setProfileOpen(true); }}
+              className="w-full flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold text-ink-700 hover:bg-ink-50 transition-colors cursor-pointer"
+            >
+              <UserRound className="w-4 h-4" />
+              My Profile
+            </button>
+
+            <button
               onClick={() => { setOpen(false); logout(); }}
               className="w-full flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold text-brand-700 hover:bg-brand-50 transition-colors cursor-pointer"
             >
@@ -111,6 +120,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({ variant = 'light', avatarSrc
           </div>
         </>
       )}
+      <MyProfileDialog isOpen={profileOpen} onClose={() => setProfileOpen(false)} />
     </div>
   );
 };

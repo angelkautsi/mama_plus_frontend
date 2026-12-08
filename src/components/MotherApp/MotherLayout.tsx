@@ -11,7 +11,9 @@ import { EducationalLibrary } from './EducationalLibrary';
 import { NurseChat } from './NurseChat';
 import { EmergencySOSModal } from './EmergencySOSModal';
 import { SidebarNav } from '../ui/kit';
+import { NotificationMenu } from '../ui/NotificationMenu';
 import { UserMenu } from '../ui/UserMenu';
+import { UserAvatar } from '../ui/UserAvatar';
 import {
   Home,
   Footprints,
@@ -29,6 +31,7 @@ import {
   Menu,
   X,
 } from 'lucide-react';
+import type { AppNotification } from '../../services/api';
 
 interface MotherLayoutProps {
   isEmergencyOpen: boolean;
@@ -45,12 +48,25 @@ export const MotherLayout: React.FC<MotherLayoutProps> = ({
     activeMotherTab,
     setActiveMotherTab,
     mother,
+    currentUser,
     nurse,
     emergencyAlertActive,
     logout,
   } = useMaternalCare();
 
   const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
+  const handleNotificationNavigation = (notification: AppNotification) => {
+    if (notification.targetType === 'appointment') {
+      setActiveMotherTab('appointments');
+    } else if (notification.targetType === 'medication') {
+      setActiveMotherTab('medications');
+    } else if (
+      notification.targetType === 'message'
+      || notification.type === 'nurse_reply'
+    ) {
+      setActiveMotherTab('nurse_support');
+    }
+  };
 
   const navItems = [
     { id: 'home', label: 'My overview', icon: Home },
@@ -125,6 +141,11 @@ export const MotherLayout: React.FC<MotherLayoutProps> = ({
           {/* Personal context card */}
           <div className="mx-4 mt-6 p-3.5 rounded-xl bg-ink-50 border border-ink-200">
             <div className="flex items-center gap-2.5">
+              <UserAvatar
+                src={currentUser.avatar}
+                name={mother.name}
+                className="h-9 w-9 border border-ink-200 text-xs"
+              />
               <div className="min-w-0">
                 <p className="text-xs font-bold text-ink-900 truncate">{mother.name}</p>
                 <p className="text-[11px] text-ink-500">
@@ -242,7 +263,11 @@ export const MotherLayout: React.FC<MotherLayoutProps> = ({
           </div>
 
           {/* Account menu + Emergency SOS — SOS always visible, always flat solid red */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="relative flex items-center gap-2 shrink-0">
+            <NotificationMenu
+              onNavigate={handleNotificationNavigation}
+              description="Appointment reminders, medication reminders, and nurse replies"
+            />
             <UserMenu />
             <button
               onClick={onOpenEmergency}

@@ -21,6 +21,7 @@ import {
   registerPatient,
   requestPasswordReset,
 } from '../../services/api';
+import { confirmAccountCreation } from '../../utils/accountConfirmation';
 
 interface RoleTab {
   role: UserRole;
@@ -171,14 +172,33 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ initialRole, onBack })
         return;
       }
 
+      if (isRegistering) {
+        if (!fullName.trim()) {
+          setErrorMessage('Enter the patient’s name as it should appear in their care record.');
+          return;
+        }
+
+        const confirmed = confirmAccountCreation('mother', [
+          { label: 'Full name', value: fullName.trim() },
+          { label: 'Username', value: username.trim() },
+          { label: 'Email', value: email.trim() },
+          { label: 'Phone number', value: patientPhone.trim() },
+          { label: 'Age', value: patientAge },
+          { label: 'Blood group', value: patientBloodType },
+          { label: 'Gestation week', value: patientGestationWeek },
+          { label: 'Estimated due date', value: patientDueDate },
+          { label: 'Pregnancy number (gravida)', value: patientGravida },
+          { label: 'Previous births (para)', value: patientPara },
+          { label: 'Allergies', value: patientAllergies },
+          { label: 'Medical conditions', value: patientConditions },
+        ]);
+        if (!confirmed) return;
+      }
+
       setIsSubmitting(true);
 
       try {
         if (isRegistering) {
-          if (!fullName.trim()) {
-            setErrorMessage('Enter the patient’s name as it should appear in their care record.');
-            return;
-          }
           await registerPatient(username.trim(), fullName.trim(), email.trim(), password, {
             phoneNumber: patientPhone.trim() || undefined,
             age: patientAge ? Number(patientAge) : undefined,

@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   Edit2
 } from 'lucide-react';
+import { confirmAccountCreation } from '../../utils/accountConfirmation';
 
 export const NurseFacilityModule: React.FC = () => {
   const {
@@ -59,6 +60,15 @@ export const NurseFacilityModule: React.FC = () => {
       window.alert('Set an initial password of at least 8 characters.');
       return;
     }
+    if (!confirmAccountCreation('nurse', [
+      { label: 'Full name', value: nurseName.trim() },
+      { label: 'Email', value: nurseEmail.trim() },
+      { label: 'Title', value: nurseTitle },
+      { label: 'Department', value: nurseDepartment },
+      { label: 'Facility', value: hospital?.name ?? 'St. Jude Maternal & Child Health Wing' },
+      { label: 'Phone number', value: nursePhone.trim() },
+      { label: 'Duty hours', value: nurseDutyHours },
+    ])) return;
 
     await registerNurse({
       name: nurseName.trim(),

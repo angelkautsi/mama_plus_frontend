@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useMaternalCare } from '../../context/MaternalCareContext';
 import { MotherProfile } from '../../types';
+import { UserAvatar } from '../ui/UserAvatar';
 import {
   HeartHandshake,
   Search,
@@ -115,11 +116,18 @@ export const NursePatientManagementModule: React.FC<NursePatientManagementModule
             >
               <div className="space-y-2">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-extrabold text-base text-ink-900">{patient.name}</h3>
-                    <p className="text-xs text-ink-500">
-                      Age {patient.age} • Gravida {patient.gravida}, Para {patient.para}
-                    </p>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <UserAvatar
+                      src={patient.avatar}
+                      name={patient.name}
+                      className="h-10 w-10 border border-ink-200 text-xs"
+                    />
+                    <div className="min-w-0">
+                      <h3 className="font-extrabold text-base text-ink-900">{patient.name}</h3>
+                      <p className="text-xs text-ink-500">
+                        Age {patient.age} • Gravida {patient.gravida}, Para {patient.para}
+                      </p>
+                    </div>
                   </div>
 
                   <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${

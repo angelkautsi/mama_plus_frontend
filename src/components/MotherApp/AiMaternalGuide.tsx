@@ -25,12 +25,19 @@ interface ChatMessage {
   role: 'user' | 'model';
   text: string;
   urgency?: 'routine' | 'urgent';
+  sources?: Array<{
+    source: string;
+    pageNumber: number | null;
+    kind: 'page' | 'slide' | 'website';
+    url?: string | null;
+  }>;
   timestamp: string;
 }
 
 export const AiMaternalGuide: React.FC<AiMaternalGuideProps> = ({ onNavigateTab, onOpenEmergency }) => {
   const {
     mother,
+    currentUser,
     nurse,
     symptoms,
     medications,
@@ -42,32 +49,26 @@ export const AiMaternalGuide: React.FC<AiMaternalGuideProps> = ({ onNavigateTab,
   const [input, setInput] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-
-  const initialHistory: ChatMessage[] = [
-    {
-      id: 'ai-init',
-      role: 'model',
-      text: `Habari Amani! I am your MAMA+ AI Guide. At Week ${mother.gestationWeek}, your baby is growing rapidly and your blood volume has expanded significantly. 
-
-I provide personalized, evidence-based maternal guidance aligned with WHO & FIGO clinical care standards. Please note that I do not diagnose medical conditions or prescribe drugs. If you feel unwell or have severe symptoms, I will always help you connect immediately with Nurse Grace.
-
-How can I support your pregnancy wellness today?`,
-      timestamp: 'Today at 09:00 AM',
-      urgency: 'routine',
-    }
-  ];
-
+  const [chatError, setChatError] = useState<string>('');
+  const chatStorageKey = `mama_ai_chat:${currentUser.id}`;
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
-    const saved = localStorage.getItem('mama_ai_chat');
-    return saved ? JSON.parse(saved) : initialHistory;
+    const saved = localStorage.getItem(`mama_ai_chat:${currentUser.id}`);
+    return saved ? JSON.parse(saved) : [];
   });
+  const chatOwner = useRef(chatStorageKey);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    localStorage.setItem('mama_ai_chat', JSON.stringify(messages));
+    if (chatOwner.current !== chatStorageKey) {
+      chatOwner.current = chatStorageKey;
+      const saved = localStorage.getItem(chatStorageKey);
+      setMessages(saved ? JSON.parse(saved) : []);
+      return;
+    }
+    localStorage.setItem(chatStorageKey, JSON.stringify(messages));
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages, chatStorageKey]);
 
   const quickPrompts = [
     `Is lower pelvic heaviness normal at Week ${mother.gestationWeek}?`,
@@ -81,6 +82,7 @@ How can I support your pregnancy wellness today?`,
     if (!query || loading) return;
 
     setInput('');
+    setChatError('');
     const userMsg: ChatMessage = {
       id: `usr-${Date.now()}`,
       role: 'user',
@@ -101,20 +103,24 @@ How can I support your pregnancy wellness today?`,
           context: {
             gestationWeek: mother.gestationWeek,
             dueDate: mother.dueDate,
-            trimester: 2,
+            trimester: mother.gestationWeek <= 13 ? 1 : mother.gestationWeek <= 27 ? 2 : 3,
             recentSymptoms: symptoms.map(s => s.symptomName),
             medicalConditions: mother.medicalConditions,
             currentMedications: medications.map(m => m.name),
           },
-          history: messages.map(m => ({
+          history: messages.slice(-12).map(m => ({
             role: m.role,
-            parts: [{ text: m.text }]
+            text: m.text
           }))
         })
       });
 
       if (!res.ok) {
-        throw new Error('Server returned an error');
+        const errorBody = await res.json().catch(() => null);
+        const detail = errorBody && typeof errorBody.detail === 'string'
+          ? errorBody.detail
+          : `The AI service returned status ${res.status}.`;
+        throw new Error(detail);
       }
 
       const data = await res.json();
@@ -123,29 +129,30 @@ How can I support your pregnancy wellness today?`,
         role: 'model',
         text: data.reply || 'I am here to support you. Please check with your nurse.',
         urgency: data.urgency || 'routine',
+        sources: Array.isArray(data.sources) ? data.sources : [],
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
 
       setMessages(prev => [...prev, modelMsg]);
-      await recordAiAudit({
-        gestationWeek: mother.gestationWeek,
-        prompt: query,
-        aiResponseSummary: modelMsg.text.slice(0, 2000),
-        nonDiagnosticScore: 100,
-        redFlagDetected: modelMsg.urgency === 'urgent',
-      });
+      try {
+        await recordAiAudit({
+          gestationWeek: mother.gestationWeek,
+          prompt: query,
+          aiResponseSummary: modelMsg.text.slice(0, 2000),
+          nonDiagnosticScore: 100,
+          redFlagDetected: modelMsg.urgency === 'urgent',
+        });
+      } catch (error) {
+        console.error('AI response audit failed:', error);
+      }
     } catch (err) {
       console.error('AI chat failed:', err);
-      const fallbackMsg: ChatMessage = {
-        id: `ai-err-${Date.now()}`,
-        role: 'model',
-        text: `Thank you for sharing mama. At Week ${mother.gestationWeek}, physiological changes such as ligament softening, increased blood volume, and fetal movements are common. 
-
-Please note: While I offer evidence-based guidance, your assigned midwife, Nurse Grace, is available for clinical evaluation. Would you like to forward this question directly to her?`,
-        urgency: 'routine',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-      setMessages(prev => [...prev, fallbackMsg]);
+      setInput(query);
+      setChatError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to get a response from the AI service. Please try again or contact your nurse.'
+      );
     } finally {
       setLoading(false);
     }
@@ -206,6 +213,11 @@ Please note: While I offer evidence-based guidance, your assigned midwife, Nurse
       <div className="bg-white rounded-2xl border border-ink-200 shadow-sm flex flex-col h-[520px]">
         {/* Messages Scroll Area */}
         <div className="flex-1 p-5 overflow-y-auto space-y-4">
+          {messages.length === 0 && (
+            <p className="mx-auto max-w-md rounded-lg bg-ink-50 p-4 text-center text-xs text-ink-500">
+              Ask about your care or share what is on your mind. I am here to help and chat.
+            </p>
+          )}
           {messages.map((m) => {
             const isUser = m.role === 'user';
             const isUrgent = m.urgency === 'urgent';
@@ -251,6 +263,31 @@ Please note: While I offer evidence-based guidance, your assigned midwife, Nurse
 
                     <div className="whitespace-pre-wrap">{m.text}</div>
                   </div>
+
+                  {!isUser && Boolean(m.sources?.length) && (
+                    <div className="px-1 text-[11px] text-ink-500">
+                      <span className="font-semibold">Sources: </span>
+                      {m.sources?.map((source, index) => (
+                        <span key={`${source.source}-${source.pageNumber}-${index}`}>
+                          {index > 0 ? ', ' : ''}
+                          {source.kind === 'website' && source.url ? (
+                            <a
+                              href={source.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="underline hover:text-ink-700"
+                            >
+                              {source.source}
+                            </a>
+                          ) : source.kind === 'website' ? (
+                            source.source
+                          ) : (
+                            `${source.source} (${source.kind} ${source.pageNumber})`
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  )}
 
                   {/* Actions under Model Message */}
                   {!isUser && (
@@ -322,6 +359,11 @@ Please note: While I offer evidence-based guidance, your assigned midwife, Nurse
 
         {/* Input Bar */}
         <div className="p-3 border-t border-ink-100 bg-white rounded-b-2xl">
+          {chatError && (
+            <p role="alert" className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">
+              {chatError}
+            </p>
+          )}
           <form
             onSubmit={(e) => {
               e.preventDefault();

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useMaternalCare } from '../../context/MaternalCareContext';
+import { UserAvatar } from '../ui/UserAvatar';
 import { UserAccount, UserRole } from '../../types';
 import {
   Users,
@@ -17,6 +18,10 @@ import {
   Calendar,
   Key
 } from 'lucide-react';
+import {
+  AccountReviewDetail,
+  confirmAccountCreation,
+} from '../../utils/accountConfirmation';
 
 export const UserManagementModule: React.FC = () => {
   const {
@@ -66,6 +71,30 @@ export const UserManagementModule: React.FC = () => {
     }
 
     const assignedNurse = nursesList.find(n => n.id === newAssignedNurseId);
+    const accountDetails: AccountReviewDetail[] = [
+      { label: 'Full name', value: newName.trim() },
+      { label: 'Email', value: newEmail.trim() },
+      { label: 'Role', value: newRole },
+      { label: 'Phone number', value: newPhone.trim() || '+254 700 000 000' },
+      { label: 'Facility', value: facilities[0]?.name },
+    ];
+    if (newRole === 'mother') {
+      accountDetails.push(
+        { label: 'Assigned nurse', value: assignedNurse?.name },
+        { label: 'Gestation week', value: newGestationWeek },
+        { label: 'Age', value: newAge },
+        { label: 'Estimated due date', value: newDueDate },
+        { label: 'Pregnancy number (gravida)', value: newGravida },
+        { label: 'Previous births (para)', value: newPara },
+        { label: 'Blood group', value: newBloodType },
+        { label: 'Allergies', value: newAllergies },
+        { label: 'Medical conditions', value: newMedicalConditions },
+      );
+    }
+    if (newRole === 'nurse') {
+      accountDetails.push({ label: 'Clinical department', value: newDepartment });
+    }
+    if (!confirmAccountCreation(newRole, accountDetails)) return;
 
     await createUser({
       name: newName.trim(),
@@ -192,10 +221,10 @@ export const UserManagementModule: React.FC = () => {
                   <tr key={u.id} className="hover:bg-ink-50/70 transition-colors">
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-3">
-                        <img
-                          src={u.avatar || undefined}
-                          alt={u.name}
-                          className="w-10 h-10 rounded-full object-cover border border-ink-200"
+                        <UserAvatar
+                          src={u.avatar}
+                          name={u.name}
+                          className="h-10 w-10 border border-ink-200 text-xs"
                         />
                         <div>
                           <div className="font-semibold text-ink-900 text-sm">{u.name}</div>

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useMaternalCare } from '../../context/MaternalCareContext';
 import {
   Calendar,
@@ -13,6 +13,8 @@ import {
   ArrowRight,
   ShieldCheck,
   CheckCircle2,
+  RefreshCw,
+  X,
   Baby,
   Footprints,
   Apple
@@ -30,11 +32,67 @@ export const MotherHome: React.FC<MotherHomeProps> = ({ onNavigateTab, onOpenEme
     symptoms,
     appointments,
     medications,
-    emergencyAlertActive
+    nurseAlerts,
+    emergencyAlertActive,
+    refreshClinicalStatus
   } = useMaternalCare();
 
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [currentTime, setCurrentTime] = useState(() => new Date());
+  const [dismissedSymptomIds, setDismissedSymptomIds] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('mama_dismissed_symptom_ids') || '[]');
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    localStorage.setItem('mama_dismissed_symptom_ids', JSON.stringify(dismissedSymptomIds));
+  }, [dismissedSymptomIds]);
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setCurrentTime(new Date()), 1000);
+    return () => window.clearInterval(intervalId);
+  }, []);
+
+  // Keep this view in sync with nurse triage. Once a nurse reviews/resolves a
+  // symptom, the next refresh removes it from the mother's overview.
+  useEffect(() => {
+    void refreshClinicalStatus();
+    const intervalId = window.setInterval(() => void refreshClinicalStatus(), 15000);
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') void refreshClinicalStatus();
+    };
+    window.addEventListener('focus', refreshWhenVisible);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', refreshWhenVisible);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [refreshClinicalStatus]);
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    await refreshClinicalStatus();
+    setIsRefreshing(false);
+  };
+
   const nextApt = appointments.find(a => a.status === 'upcoming');
-  const recentSevereSymptom = symptoms.find(s => s.severity === 'severe' || s.aiAssessment?.riskCategory === 'urgent_consult');
+  const redFlagAlerts = nurseAlerts.filter(a =>
+    a.type === 'red_flag_symptom' && (!a.patientId || a.patientId === mother.id)
+  );
+  const hasUnresolvedRedFlag = redFlagAlerts.length === 0 || redFlagAlerts.some(a => !a.isResolved);
+  const activeRedFlagSymptom = symptoms.find(s =>
+    !s.reviewedByNurse &&
+    hasUnresolvedRedFlag &&
+    !dismissedSymptomIds.includes(s.id) && (
+      s.severity === 'severe' ||
+      s.aiAssessment?.riskCategory === 'urgent_consult' ||
+      s.aiAssessment?.riskCategory === 'emergency'
+    )
+  );
   const totalMedsToday = medications.reduce((acc, m) => acc + m.takenToday.length, 0);
   const takenMedsToday = medications.reduce((acc, m) => acc + m.takenToday.filter(Boolean).length, 0);
 
@@ -53,12 +111,61 @@ export const MotherHome: React.FC<MotherHomeProps> = ({ onNavigateTab, onOpenEme
 
   const fetal = getFetalSize(mother.gestationWeek);
   const progressPercent = Math.min(100, Math.round((mother.gestationWeek / 40) * 100));
+  const dueDate = mother.dueDate
+    ? new Date(`${mother.dueDate}T00:00:00`)
+    : null;
+  const weeksToDelivery = dueDate && !Number.isNaN(dueDate.getTime())
+    ? Math.max(0, Math.ceil(
+      (dueDate.getTime() - currentTime.getTime()) / (7 * 24 * 60 * 60 * 1000)
+    ))
+    : Math.max(0, 40 - mother.gestationWeek);
+  const trimester = mother.gestationWeek <= 13
+    ? 1
+    : mother.gestationWeek <= 27
+      ? 2
+      : 3;
 
   return (
     <div className="space-y-6 pb-12">
-      <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-ink-900">
-        Hello mama,
-      </h1>
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-ink-900">
+            Hello mama,
+          </h1>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-500">
+            <span className="inline-flex items-center gap-1.5">
+              <Calendar className="h-3.5 w-3.5" />
+              <time dateTime={currentTime.toISOString()}>
+                {currentTime.toLocaleDateString(undefined, {
+                  weekday: 'long',
+                  month: 'long',
+                  day: 'numeric',
+                  year: 'numeric',
+                })}
+              </time>
+            </span>
+            <span className="inline-flex items-center gap-1.5 tabular-nums">
+              <Clock className="h-3.5 w-3.5" />
+              <time dateTime={currentTime.toISOString()} aria-live="off">
+                {currentTime.toLocaleTimeString(undefined, {
+                  hour: 'numeric',
+                  minute: '2-digit',
+                  second: '2-digit',
+                })}
+              </time>
+            </span>
+          </div>
+        </div>
+        <button
+          onClick={handleRefresh}
+          disabled={isRefreshing}
+          title="Refresh care updates"
+          aria-label="Refresh care updates"
+          className="p-2 rounded-lg border border-ink-200 bg-white text-ink-500 hover:text-ink-900 hover:bg-ink-50 transition-colors disabled:opacity-60"
+        >
+          <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+        </button>
+      </div>
 
       {/* Emergency Active Warning Banner */}
       {emergencyAlertActive && (
@@ -81,28 +188,36 @@ export const MotherHome: React.FC<MotherHomeProps> = ({ onNavigateTab, onOpenEme
         </div>
       )}
 
-      {/* Red Flag Symptom Notice if recently logged */}
-      {!emergencyAlertActive && recentSevereSymptom && (
+      {/* Red Flag Symptom Notice — only while nurse triage is still unresolved */}
+      {!emergencyAlertActive && activeRedFlagSymptom && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
             <div>
               <p className="text-xs font-bold text-amber-800">
-                Logged Red Flag Symptom: {recentSevereSymptom.symptomName}
+                Red Flag Symptom Sent to Nurse: {activeRedFlagSymptom.symptomName}
               </p>
               <p className="text-[11px] text-amber-700">
-                {recentSevereSymptom.reviewedByNurse
-                  ? `Nurse Grace reviewed: "${recentSevereSymptom.nurseReviewNote}"`
-                  : 'Pending clinical triage review by Nurse Grace. Tap to chat.'}
+                Awaiting clinical review. This notice clears automatically once Nurse Grace resolves it.
               </p>
             </div>
           </div>
-          <button
-            onClick={() => onNavigateTab('nurse_chat')}
-            className="text-xs font-semibold text-amber-800 underline shrink-0"
-          >
-            Check status
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => onNavigateTab('nurse_chat')}
+              className="text-xs font-semibold text-amber-800 underline"
+            >
+              Check status
+            </button>
+            <button
+              onClick={() => setDismissedSymptomIds(prev => [...prev, activeRedFlagSymptom.id])}
+              title="Hide from overview"
+              aria-label="Hide this symptom from overview"
+              className="p-1 rounded-md text-amber-700 hover:bg-amber-100 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -112,7 +227,7 @@ export const MotherHome: React.FC<MotherHomeProps> = ({ onNavigateTab, onOpenEme
           <div className="flex items-center justify-between mb-3">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-ink-900 text-white border border-ink-900">
               <Baby className="w-3.5 h-3.5" />
-              Week {mother.gestationWeek} • Trimester 2
+              Week {mother.gestationWeek} • Trimester {trimester}
             </span>
             <span className="text-xs text-ink-500 font-medium">
               Due {new Date(mother.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
@@ -141,7 +256,7 @@ export const MotherHome: React.FC<MotherHomeProps> = ({ onNavigateTab, onOpenEme
                 />
               </div>
               <p className="text-[11px] text-center text-ink-300 mt-1.5 font-medium">
-                14 weeks to delivery
+                {weeksToDelivery} weeks to delivery
               </p>
             </div>
           </div>

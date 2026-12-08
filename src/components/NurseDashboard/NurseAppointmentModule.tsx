@@ -26,6 +26,10 @@ export const NurseAppointmentModule: React.FC = () => {
 
   const [showModal, setShowModal] = useState<boolean>(false);
   const [editingApt, setEditingApt] = useState<Appointment | null>(null);
+  const [completionAppointment, setCompletionAppointment] = useState<Appointment | null>(null);
+  const [followUpInstructions, setFollowUpInstructions] = useState('');
+  const [completionError, setCompletionError] = useState('');
+  const [appointmentSaveError, setAppointmentSaveError] = useState('');
 
   // Form State
   const [aptTitle, setAptTitle] = useState<string>('ANC Contact: Gestational Progress & Vitals Check');
@@ -43,38 +47,65 @@ export const NurseAppointmentModule: React.FC = () => {
       : HOSPITAL_LOCATIONS[0]);
   };
 
-  const handleSaveAppointment = (e: React.FormEvent) => {
+  const handleSaveAppointment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!aptTitle.trim()) return;
 
     const patient = roster.find(p => p.id === aptPatientId) || roster[0];
-
-    if (editingApt) {
-      nurseUpdateAppointment(editingApt.id, {
-        title: aptTitle.trim(),
-        type: aptType,
-        date: aptDate,
-        time: aptTime,
-        facility: `${HOSPITAL} · ${aptLocation}`,
-        notes: aptNotes.trim(),
-      });
-      setEditingApt(null);
-    } else {
-      nurseCreateAppointment({
-        title: `${aptTitle.trim()} - (${patient?.name})`,
-        type: aptType,
-        date: aptDate,
-        time: aptTime,
-        facility: `${HOSPITAL} · ${aptLocation}`,
-        providerName: nurse.name,
-        status: 'upcoming',
-        notes: aptNotes.trim(),
-        recommendedWeek: patient ? patient.gestationWeek + 1 : 28,
-        isWhoMandatory: true,
-      });
+    setAppointmentSaveError('');
+    try {
+      if (editingApt) {
+        await nurseUpdateAppointment(editingApt.id, {
+          title: aptTitle.trim(),
+          type: aptType,
+          date: aptDate,
+          time: aptTime,
+          facility: `${HOSPITAL} · ${aptLocation}`,
+          notes: aptNotes.trim(),
+        });
+        setEditingApt(null);
+      } else {
+        if (!patient) {
+          setAppointmentSaveError('Select a patient before scheduling.');
+          return;
+        }
+        await nurseCreateAppointment({
+          title: `${aptTitle.trim()} - (${patient.name})`,
+          type: aptType,
+          date: aptDate,
+          time: aptTime,
+          facility: `${HOSPITAL} · ${aptLocation}`,
+          providerName: nurse.name,
+          status: 'upcoming',
+          notes: aptNotes.trim(),
+          recommendedWeek: patient.gestationWeek + 1,
+          isWhoMandatory: true,
+        }, aptPatientId);
+      }
+      setShowModal(false);
+    } catch (error) {
+      setAppointmentSaveError(
+        error instanceof Error ? error.message : 'Unable to save the appointment.'
+      );
     }
+  };
 
-    setShowModal(false);
+  const handleCompleteAppointment = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!completionAppointment || !followUpInstructions.trim()) return;
+    setCompletionError('');
+    try {
+      await nurseUpdateAppointment(completionAppointment.id, {
+        status: 'completed',
+        followUpInstructions: followUpInstructions.trim(),
+      });
+      setCompletionAppointment(null);
+      setFollowUpInstructions('');
+    } catch (error) {
+      setCompletionError(
+        error instanceof Error ? error.message : 'Unable to complete this appointment.'
+      );
+    }
   };
 
   const handleEdit = (apt: Appointment) => {
@@ -112,6 +143,7 @@ export const NurseAppointmentModule: React.FC = () => {
         <button
           onClick={() => {
             setEditingApt(null);
+            setAppointmentSaveError('');
             setShowModal(true);
           }}
           className="px-4 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
@@ -141,6 +173,11 @@ export const NurseAppointmentModule: React.FC = () => {
                   <td className="py-3.5 px-4">
                     <h4 className="font-bold text-ink-900 text-xs">{apt.title}</h4>
                     {apt.notes && <p className="text-ink-500 text-[11px] mt-0.5">{apt.notes}</p>}
+                    {apt.followUpInstructions && (
+                      <p className="mt-1 text-[11px] text-emerald-700">
+                        Follow-up: {apt.followUpInstructions}
+                      </p>
+                    )}
                   </td>
 
                   <td className="py-3.5 px-4">
@@ -164,6 +201,8 @@ export const NurseAppointmentModule: React.FC = () => {
                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                         : apt.status === 'upcoming'
                         ? 'bg-ink-100 text-ink-700 border border-ink-200'
+                        : apt.status === 'missed'
+                        ? 'bg-brand-50 text-brand-700 border border-brand-200'
                         : 'bg-ink-50 text-ink-500 border border-ink-200'
                     }`}>
                       {apt.status}
@@ -173,10 +212,14 @@ export const NurseAppointmentModule: React.FC = () => {
                   <td className="py-3.5 px-4 text-right space-x-1.5">
                     {apt.status === 'upcoming' && (
                       <button
-                        onClick={() => nurseUpdateAppointment(apt.id, { status: 'completed' })}
+                        onClick={() => {
+                          setCompletionAppointment(apt);
+                          setFollowUpInstructions('');
+                          setCompletionError('');
+                        }}
                         className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-[11px] font-semibold cursor-pointer"
                       >
-                        Mark Done
+                        Complete & follow up
                       </button>
                     )}
                     <button
@@ -193,6 +236,50 @@ export const NurseAppointmentModule: React.FC = () => {
         </div>
       </div>
 
+      {completionAppointment && (
+        <div className="fixed inset-0 z-50 bg-ink-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCompleteAppointment}
+            className="w-full max-w-md space-y-4 rounded-xl border border-ink-200 bg-white p-6 shadow-xl"
+          >
+            <div>
+              <h3 className="text-lg font-bold text-ink-900">Complete appointment</h3>
+              <p className="mt-1 text-xs text-ink-500">{completionAppointment.title}</p>
+            </div>
+            <label className="block text-xs font-semibold text-ink-700">
+              Follow-up instructions for the mother
+              <textarea
+                value={followUpInstructions}
+                onChange={event => setFollowUpInstructions(event.target.value)}
+                maxLength={1000}
+                required
+                rows={4}
+                className="mt-1 w-full rounded-lg border border-ink-300 p-3 text-sm font-normal text-ink-800 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+              />
+            </label>
+            {completionError && (
+              <p role="alert" className="text-xs text-brand-700">{completionError}</p>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setCompletionAppointment(null)}
+                className="rounded-lg border border-ink-200 px-4 py-2 text-xs font-semibold text-ink-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={!followUpInstructions.trim()}
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+              >
+                Save follow-up & complete
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* Appointment Modal */}
       {showModal && (
         <div className="fixed inset-0 z-50 bg-ink-900/40 backdrop-blur-xs flex items-center justify-center p-4">
@@ -205,6 +292,11 @@ export const NurseAppointmentModule: React.FC = () => {
             </div>
 
             <form onSubmit={handleSaveAppointment} className="space-y-3 text-xs sm:text-sm">
+              {appointmentSaveError && (
+                <p role="alert" className="rounded-lg bg-brand-50 p-2 text-xs text-brand-700">
+                  {appointmentSaveError}
+                </p>
+              )}
               {!editingApt && (
                 <div>
                   <label className="block font-semibold text-ink-700 mb-1">Select Patient</label>

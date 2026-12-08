@@ -40,7 +40,6 @@ export interface PatientProfileUpdateRequest {
   emergencyContactName?: string;
   emergencyContactPhone?: string;
   dueDate?: string;
-  gestationWeek?: number;
   gravida?: number;
   para?: number;
   bloodType?: string;
@@ -67,6 +66,24 @@ export interface BackendUser {
   role: 'patient' | 'nurse' | 'admin';
   is_active: boolean;
   created_at: string;
+  profile_picture?: string | null;
+}
+
+export interface UserProfileUpdateRequest {
+  username?: string;
+  email?: string;
+  profile_picture?: string | null;
+}
+
+export interface AppNotification {
+  id: string;
+  title: string;
+  message: string;
+  type: string;
+  isRead: boolean;
+  targetType: string | null;
+  targetId: number | null;
+  createdAt: string;
 }
 
 interface TokenResponse {
@@ -176,6 +193,15 @@ export function getCurrentUser(): Promise<BackendUser> {
   return apiRequest<BackendUser>('/users/me', {}, true);
 }
 
+export function updateMyProfile(
+  updates: UserProfileUpdateRequest
+): Promise<BackendUser> {
+  return apiRequest<BackendUser>('/users/me', {
+    method: 'PUT',
+    body: JSON.stringify(updates),
+  }, true);
+}
+
 export function registerPatient(
   username: string,
   fullName: string,
@@ -266,6 +292,7 @@ export function createAppointment(
       providerName: appointment.providerName,
       status: appointment.status,
       notes: appointment.notes,
+      followUpInstructions: appointment.followUpInstructions,
       patientId: patientId ? numericId(patientId, 'patient') : undefined,
     }),
   }, true);
@@ -288,6 +315,7 @@ export function updateAppointment(
         providerName: updates.providerName,
         status: updates.status,
         notes: updates.notes,
+        followUpInstructions: updates.followUpInstructions,
       }),
     },
     true
@@ -323,6 +351,20 @@ export function sendClinicalMessage(
 export function markClinicalMessageRead(messageId: string): Promise<void> {
   return apiRequest<void>(
     `/messages/${numericId(messageId, 'msg')}/read`,
+    { method: 'PATCH' },
+    true
+  );
+}
+
+export function getNotifications(): Promise<AppNotification[]> {
+  return apiRequest<AppNotification[]>('/notifications', {}, true);
+}
+
+export function markNotificationRead(
+  notificationId: string
+): Promise<AppNotification> {
+  return apiRequest<AppNotification>(
+    `/notifications/${numericId(notificationId, 'notification')}/read`,
     { method: 'PATCH' },
     true
   );

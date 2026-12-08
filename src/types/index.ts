@@ -27,11 +27,14 @@ export interface UserAccount {
 export interface MotherProfile {
   id: string;
   userId?: string;
+  avatar?: string;
   name: string;
   age: number;
   phone: string;
   dueDate: string;
   gestationWeek: number;
+  gestationRecordedWeek?: number;
+  gestationRecordedOn?: string | null;
   gravida: number; // number of pregnancies
   para: number; // number of births
   bloodType: string;
@@ -144,8 +147,9 @@ export interface Appointment {
   time: string;
   facility: string;
   providerName: string;
-  status: 'upcoming' | 'completed' | 'cancelled' | 'rescheduled';
+  status: 'upcoming' | 'completed' | 'cancelled' | 'rescheduled' | 'missed';
   notes?: string;
+  followUpInstructions?: string;
   recommendedWeek?: number; // e.g. WHO ANC 1-8 week milestone
   isWhoMandatory?: boolean;
 }

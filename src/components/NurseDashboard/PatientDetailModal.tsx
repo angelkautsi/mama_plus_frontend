@@ -72,7 +72,6 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({
   const [allergies, setAllergies] = useState<string>('');
   const [medicalConditions, setMedicalConditions] = useState<string>('');
   const [patientAge, setPatientAge] = useState<string>('');
-  const [gestationWeek, setGestationWeek] = useState<string>('');
   const [dueDate, setDueDate] = useState<string>('');
 
   useEffect(() => {
@@ -82,7 +81,6 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({
     setAllergies(patient.allergies.join(', '));
     setMedicalConditions(patient.medicalConditions.join(', '));
     setPatientAge(patient.age ? String(patient.age) : '');
-    setGestationWeek(patient.gestationWeek ? String(patient.gestationWeek) : '');
     setDueDate(patient.dueDate);
     setClinicalDetailsError('');
   }, [patient, initialTab]);
@@ -103,7 +101,6 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({
         allergies: allergies.split(',').map(item => item.trim()).filter(Boolean),
         medicalConditions: medicalConditions.split(',').map(item => item.trim()).filter(Boolean),
         age: patientAge ? Number(patientAge) : undefined,
-        gestationWeek: gestationWeek ? Number(gestationWeek) : undefined,
         dueDate: dueDate || undefined,
       });
     } catch (error) {
@@ -295,17 +292,12 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({
                 className="mt-1 w-full rounded-lg border border-ink-300 px-3 py-2 font-normal"
               />
             </label>
-            <label className="text-xs font-semibold text-ink-700">
+            <div className="text-xs font-semibold text-ink-700">
               Pregnancy week
-              <input
-                type="number"
-                min={1}
-                max={45}
-                value={gestationWeek}
-                onChange={event => setGestationWeek(event.target.value)}
-                className="mt-1 w-full rounded-lg border border-ink-300 px-3 py-2 font-normal"
-              />
-            </label>
+              <p className="mt-1 rounded-lg border border-ink-200 bg-ink-50 px-3 py-2 font-normal text-ink-800">
+                Week {patient.gestationWeek} · calculated automatically
+              </p>
+            </div>
             <label className="text-xs font-semibold text-ink-700">
               Estimated due date
               <input
@@ -555,6 +547,17 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({
                   <option value="B">Safety category B</option>
                   <option value="C">Safety category C</option>
                 </select>
+              </div>
+              <div className="sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-900">
+                <strong>Legacy FDA pregnancy letter categories</strong> (replaced by
+                narrative labeling in 2015; verify the current product label and
+                facility guidance):
+                <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                  <li><strong>A:</strong> Human studies found no increased fetal risk.</li>
+                  <li><strong>B:</strong> No risk found in animal studies, but adequate human studies are lacking (or animal findings were not confirmed in human studies).</li>
+                  <li><strong>C:</strong> Risk cannot be ruled out; animal findings or limited evidence mean use only when the clinician judges the benefit outweighs potential risk.</li>
+                </ul>
+                These letters do not replace medication-specific assessment, allergy checks, or an authorized prescriber’s judgement.
               </div>
               {medicationError && (
                 <p role="alert" className="text-xs text-brand-700">{medicationError}</p>

@@ -30,7 +30,6 @@ import {
   initialMedications,
   initialSymptomLogs,
   initialFacilities,
-  initialMessages,
   educationalArticles,
   initialEvaluationMetrics,
   initialNurseAlerts,
@@ -40,6 +39,7 @@ import {
   initialAdminReports,
   HOSPITAL
 } from '../data/mockData';
+import { getCurrentGestationWeek } from '../utils/gestation';
 
 import {
   assignNurse,
@@ -91,6 +91,7 @@ import {
   updateNurseAlert,
   updatePatientProfile,
   updateBackendUser,
+  updateMyProfile,
   clearToken,
   ApiError,
 } from '../services/api';
@@ -105,6 +106,7 @@ interface MaternalCareContextType {
   // Authentication & Authorization
   currentUser: UserAccount;
   isAuthenticated: boolean;
+  updateCurrentUserAvatar: (avatar: string | null) => Promise<void>;
   login: (email: string, password?: string) => Promise<boolean>;
   logout: () => void;
   switchPersona: (userId: string) => void;
@@ -175,7 +177,10 @@ interface MaternalCareContextType {
 
   // Nurse Dashboard Actions
   nurseReviewSymptom: (symptomId: string, note: string) => Promise<void>;
-  nurseCreateAppointment: (appointmentData: Omit<Appointment, 'id'>) => Promise<void>;
+  nurseCreateAppointment: (
+    appointmentData: Omit<Appointment, 'id'>,
+    patientId: string
+  ) => Promise<void>;
   nurseUpdateAppointment: (appointmentId: string, updates: Partial<Appointment>) => Promise<void>;
   nurseSendPatientMessage: (patientId: string, text: string, isUrgent?: boolean) => Promise<void>;
   loadNursePatientMessages: (patientId: string) => Promise<void>;
@@ -195,6 +200,7 @@ interface MaternalCareContextType {
   markAlertRead: (alertId: string) => Promise<void>;
 
   // Mother Dashboard Actions
+  refreshClinicalStatus: () => Promise<void>;
   addSymptom: (symptom: Omit<SymptomLog, 'id' | 'timestamp' | 'reviewedByNurse'>) => Promise<SymptomLog>;
   toggleMedicationDose: (medId: string, doseIndex: number) => Promise<void>;
   addAppointment: (apt: Omit<Appointment, 'id'>) => Promise<void>;
@@ -220,7 +226,7 @@ const mapBackendUser = (user: BackendUser): UserAccount => ({
   name: user.username,
   role: user.role === 'patient' ? 'mother' : user.role,
   status: user.is_active ? 'active' : 'deactivated',
-  avatar: '',
+  avatar: user.profile_picture || '',
   phone: '',
   createdAt: user.created_at,
 });
@@ -228,11 +234,14 @@ const mapBackendUser = (user: BackendUser): UserAccount => ({
 const mapBackendProfile = (profile: PatientProfileResponse): MotherProfile => ({
   id: profile.id,
   userId: profile.userId,
+  avatar: profile.avatar || '',
   name: profile.name,
   age: profile.age,
   phone: profile.phone,
   dueDate: profile.dueDate,
   gestationWeek: profile.gestationWeek,
+  gestationRecordedWeek: profile.gestationRecordedWeek ?? undefined,
+  gestationRecordedOn: profile.gestationRecordedOn,
   gravida: profile.gravida,
   para: profile.para,
   bloodType: profile.bloodType,
@@ -304,6 +313,7 @@ export const MaternalCareProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const [activeAdminModule, setActiveAdminModule] = useState<string>('dashboard');
   const [selectedPatientId, setSelectedPatientId] = useState<string>('mother-01');
   const messageLoadSequence = useRef(0);
+  const clinicalRefreshInFlight = useRef(false);
   const [emergencyAlertActive, setEmergencyAlertActive] = useState<boolean>(false);
 
   // Core Clinical Stores
@@ -340,9 +350,10 @@ export const MaternalCareProvider: React.FC<{ children: React.ReactNode }> = ({ 
   });
 
   const [messages, setMessages] = useState<Message[]>(() => {
-    const saved = localStorage.getItem('mama_messages');
-    return saved ? JSON.parse(saved) : initialMessages;
+    const saved = localStorage.getItem(`mama_messages:${currentUser.id}`);
+    return saved ? JSON.parse(saved) : [];
   });
+  const messageStorageOwner = useRef(currentUser.id);
 
   const [kickSessions, setKickSessions] = useState<KickSession[]>(() => {
     const saved = localStorage.getItem('mama_kick_sessions');
@@ -370,6 +381,35 @@ export const MaternalCareProvider: React.FC<{ children: React.ReactNode }> = ({ 
     const saved = localStorage.getItem('mama_contractions');
     return saved ? JSON.parse(saved) : [];
   });
+
+  useEffect(() => {
+    const updateGestationWeeks = () => {
+      const updateProfile = (profile: MotherProfile): MotherProfile => {
+        const gestationWeek = getCurrentGestationWeek(
+          profile.gestationWeek,
+          profile.gestationRecordedWeek,
+          profile.gestationRecordedOn
+        );
+        return gestationWeek === profile.gestationWeek
+          ? profile
+          : { ...profile, gestationWeek };
+      };
+      setMother(updateProfile);
+      setRoster(current => {
+        let changed = false;
+        const updated = current.map(profile => {
+          const next = updateProfile(profile);
+          if (next !== profile) changed = true;
+          return next;
+        });
+        return changed ? updated : current;
+      });
+    };
+
+    updateGestationWeeks();
+    const intervalId = window.setInterval(updateGestationWeeks, 60_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
 
   // Single-hospital model: ignore any stale multi-facility data from previous versions
   const [facilities, setFacilities] = useState<HealthcareFacility[]>(() => {
@@ -728,8 +768,17 @@ useEffect(() => {
   }, [medications]);
 
   useEffect(() => {
-    localStorage.setItem('mama_messages', JSON.stringify(messages));
-  }, [messages]);
+    if (messageStorageOwner.current === currentUser.id) return;
+    messageStorageOwner.current = currentUser.id;
+    const saved = localStorage.getItem(`mama_messages:${currentUser.id}`);
+    setMessages(saved ? JSON.parse(saved) : []);
+  }, [currentUser.id]);
+
+  useEffect(() => {
+    if (currentUser.role !== 'nurse' && messageStorageOwner.current === currentUser.id) {
+      localStorage.setItem(`mama_messages:${currentUser.id}`, JSON.stringify(messages));
+    }
+  }, [messages, currentUser.id, currentUser.role]);
 
   useEffect(() => {
     localStorage.setItem('mama_facilities', JSON.stringify(facilities));
@@ -846,6 +895,39 @@ const logout = () => {
   clearToken();
   setIsAuthenticated(false);
   setRoleState('mother');
+};
+
+const updateCurrentUserAvatar = async (avatar: string | null): Promise<void> => {
+  const updatedUser = getToken()
+    ? mapBackendUser(await updateMyProfile({ profile_picture: avatar }))
+    : { ...currentUser, avatar: avatar || '' };
+
+  setCurrentUser(updatedUser);
+  setUsers(prev => prev.map(user => (
+    user.id === updatedUser.id ? updatedUser : user
+  )));
+
+  if (updatedUser.role === 'mother') {
+    setMother(prev => ({ ...prev, avatar: updatedUser.avatar }));
+    setRoster(prev => prev.map(patient => (
+      patient.userId === updatedUser.id
+        ? { ...patient, avatar: updatedUser.avatar }
+        : patient
+    )));
+  }
+
+  if (updatedUser.role === 'nurse') {
+    setNurse(prev => (
+      String(prev.userId) === updatedUser.id
+        ? { ...prev, avatar: updatedUser.avatar }
+        : prev
+    ));
+    setNursesList(prev => prev.map(item => (
+      String(item.userId) === updatedUser.id
+        ? { ...item, avatar: updatedUser.avatar }
+        : item
+    )));
+  }
 };
 
 const switchPersona = (userId: string) => {
@@ -1422,7 +1504,6 @@ const setRole = (newRole: Role) => {
         age: updates.age,
         phoneNumber: updates.phone,
         dueDate: updates.dueDate,
-        gestationWeek: updates.gestationWeek,
         gravida: updates.gravida,
         para: updates.para,
         bloodType: updates.bloodType,
@@ -1443,12 +1524,15 @@ const setRole = (newRole: Role) => {
     }
   };
 
-  const nurseCreateAppointment = async (appointmentData: Omit<Appointment, 'id'>) => {
+  const nurseCreateAppointment = async (
+    appointmentData: Omit<Appointment, 'id'>,
+    patientId: string
+  ) => {
     if (getToken()) {
       try {
         const savedAppointment = await createBackendAppointment(
           appointmentData,
-          selectedPatientId
+          patientId
         );
         setAppointments(prev => [savedAppointment, ...prev]);
         logSystemActivity(
@@ -1457,6 +1541,7 @@ const setRole = (newRole: Role) => {
         );
       } catch (error) {
         reportBackendError('Appointment creation', error);
+        throw error;
       }
       return;
     }
@@ -1478,6 +1563,7 @@ const setRole = (newRole: Role) => {
         logSystemActivity('content_updated', `Nurse updated appointment ID ${appointmentId}`);
       } catch (error) {
         reportBackendError('Appointment update', error);
+        throw error;
       }
       return;
     }
@@ -1543,6 +1629,45 @@ const setRole = (newRole: Role) => {
     }
     setNurseAlerts(prev => prev.map(a => a.id === alertId ? { ...a, isRead: true } : a));
   };
+
+  // Pull the latest triage status so a symptom resolved by the nurse is cleared
+  // from the mother's overview without requiring a full page reload.
+  const refreshClinicalStatus = React.useCallback(async () => {
+    if (!getToken() || currentUser.role !== 'mother' || clinicalRefreshInFlight.current) {
+      return;
+    }
+    clinicalRefreshInFlight.current = true;
+    try {
+      const [symptomsResult, alertsResult, messagesResult] = await Promise.allSettled([
+        getSymptoms(),
+        getNurseAlerts(),
+        getMessages(),
+      ]);
+      if (symptomsResult.status === 'fulfilled') {
+        const updated = symptomsResult.value;
+        setSymptoms(prev => (
+          JSON.stringify(prev) === JSON.stringify(updated) ? prev : updated
+        ));
+      }
+      if (alertsResult.status === 'fulfilled') {
+        const updated = alertsResult.value;
+        setNurseAlerts(prev => (
+          JSON.stringify(prev) === JSON.stringify(updated) ? prev : updated
+        ));
+      }
+      if (messagesResult.status === 'fulfilled') {
+        const updated = messagesResult.value;
+        setMessages(prev => (
+          JSON.stringify(prev) === JSON.stringify(updated) ? prev : updated
+        ));
+      }
+    } catch (error) {
+      // Background refresh failures are non-blocking; the next poll will retry.
+      console.debug('Clinical status refresh skipped:', error);
+    } finally {
+      clinicalRefreshInFlight.current = false;
+    }
+  }, [currentUser.role]);
 
   // Mother Dashboard Actions
   const addSymptom = async (symptomData: Omit<SymptomLog, 'id' | 'timestamp' | 'reviewedByNurse'>): Promise<SymptomLog> => {
@@ -1734,6 +1859,9 @@ const setRole = (newRole: Role) => {
   };
 
   const addAppointment = async (aptData: Omit<Appointment, 'id'>) => {
+    if (currentUser.role === 'mother') {
+      throw new Error('Appointments must be scheduled by your nurse or care team.');
+    }
     if (getToken()) {
       try {
         const savedAppointment = await createBackendAppointment(aptData);
@@ -1816,19 +1944,6 @@ const setRole = (newRole: Role) => {
       };
       setNurseAlerts(prev => [urgentAlert, ...prev]);
 
-      setTimeout(() => {
-        const nurseReply: Message = {
-          id: `msg-${Date.now() + 1}`,
-          senderId: nurse.id,
-          senderName: nurse.name,
-          senderRole: 'nurse',
-          content: `Amani, I received your urgent note regarding "${content}". I am reviewing your chart now. Please rest on your left side. If you have shortness of breath or heavy bleeding, tap the Emergency Call button immediately!`,
-          timestamp: 'Just now',
-          isUrgent: true,
-          read: false,
-        };
-        setMessages(prev => [...prev, nurseReply]);
-      }, 1800);
     }
   };
 
@@ -1933,7 +2048,6 @@ const setRole = (newRole: Role) => {
           age: updates.age,
           phoneNumber: updates.phone,
           dueDate: updates.dueDate,
-          gestationWeek: updates.gestationWeek,
           gravida: updates.gravida,
           para: updates.para,
           bloodType: updates.bloodType,
@@ -2013,7 +2127,7 @@ const setRole = (newRole: Role) => {
     setSymptoms(initialSymptomLogs);
     setAppointments(initialAppointments);
     setMedications(initialMedications);
-    setMessages(initialMessages);
+    setMessages([]);
     setNurseAlerts(initialNurseAlerts);
     setAiKnowledgeRules(initialAiKnowledgeRules);
     setAiAuditLogs(initialAiAuditLogs);
@@ -2028,6 +2142,7 @@ const setRole = (newRole: Role) => {
       value={{
         currentUser,
         isAuthenticated,
+        updateCurrentUserAvatar,
         login,
         logout,
         switchPersona,
@@ -2088,6 +2203,7 @@ const setRole = (newRole: Role) => {
         markAlertResolved,
         markAlertRead,
 
+        refreshClinicalStatus,
         addSymptom,
         toggleMedicationDose,
         nurseAddMedication,

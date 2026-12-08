@@ -9,13 +9,33 @@ import {
   Leaf,
   Loader2,
 } from 'lucide-react';
+import { getMalawiCravingSuggestions } from '../../utils/malawiNutrition';
+
+const localFoodGroups = [
+  {
+    name: 'Staples',
+    foods: ['Nsima (maize)', 'Rice', 'Millet porridge', 'Sweet potatoes', 'Irish potatoes', 'Properly prepared cassava'],
+  },
+  {
+    name: 'Beans and protein',
+    foods: ['Beans', 'Pigeon peas', 'Cowpeas', 'Soya beans', 'Groundnuts', 'Eggs', 'Fully cooked usipa, chambo, or matemba', 'Fully cooked chicken'],
+  },
+  {
+    name: 'Vegetables and relish',
+    foods: ['Bonongwe (amaranth)', 'Pumpkin leaves', 'Well-cooked cassava leaves', 'Rape', 'Okra', 'Tomatoes', 'Pumpkin'],
+  },
+  {
+    name: 'Fruit and dairy',
+    foods: ['Bananas', 'Pawpaw', 'Seasonal mango', 'Guava', 'Oranges', 'Avocado', 'Pasteurized milk or yoghurt'],
+  },
+];
 
 export const NutritionView: React.FC = () => {
   const {
     mother
   } = useMaternalCare();
 
-  const [dietPreference, setDietPreference] = useState<string>('Balanced Traditional & Fresh Produce');
+  const [dietPreference, setDietPreference] = useState<string>('Balanced traditional Malawi meals');
   const [specificConcern, setSpecificConcern] = useState<string>('');
   const [cravings, setCravings] = useState<string>('');
   const [loadingAiMeal, setLoadingAiMeal] = useState<boolean>(false);
@@ -23,6 +43,17 @@ export const NutritionView: React.FC = () => {
     mealInspirations?: { meal: string; idea: string }[];
   } | null>(null);
   const [nutritionError, setNutritionError] = useState<string>('');
+  const trimester = mother.gestationWeek <= 13
+    ? 1
+    : mother.gestationWeek <= 27
+      ? 2
+      : 3;
+  const cravingSuggestions = getMalawiCravingSuggestions(
+    cravings,
+    mother.allergies,
+    dietPreference,
+    specificConcern
+  );
 
   const keyNutrients = [
     {
@@ -68,7 +99,7 @@ export const NutritionView: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           gestationWeek: mother.gestationWeek,
-          trimester: 2,
+          trimester,
           dietaryPreferences: dietPreference,
           concerns: specificConcern,
           cravings,
@@ -105,7 +136,7 @@ export const NutritionView: React.FC = () => {
                 Maternal Nutrition & Hydration
               </h1>
               <span className="text-[11px] font-bold bg-ink-100 text-ink-700 px-2 py-0.5 rounded-full">
-                Trimester 2 Fuel
+                Trimester {trimester}
               </span>
             </div>
             <p className="text-xs text-ink-500">
@@ -116,7 +147,7 @@ export const NutritionView: React.FC = () => {
 
         <div className="flex items-center gap-2 bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-200 text-xs text-emerald-800">
           <Leaf className="w-4 h-4 text-emerald-600" />
-          <span className="tabular-nums">+340 kcal/day recommended for 2nd Trimester</span>
+          <span>Flexible choices using familiar local foods</span>
         </div>
       </div>
 
@@ -173,7 +204,7 @@ export const NutritionView: React.FC = () => {
         <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
           <div>
             <label className="block text-[11px] font-semibold text-ink-500 uppercase mb-1">
-              Meal preference
+              What kind of meals suit you?
             </label>
             <select
               value={dietPreference}
@@ -181,9 +212,10 @@ export const NutritionView: React.FC = () => {
               className="w-full px-3 py-2 rounded-lg bg-white border border-ink-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none text-xs text-ink-800"
             >
               <option value="Balanced traditional Malawi meals">Balanced local meals</option>
-              <option value="Plant-based meals using beans, peas, groundnuts, and local greens">Vegetarian / plant-based</option>
-              <option value="Meals with iron-rich locally accessible foods">Include iron-rich foods</option>
-              <option value="Gentle meals in smaller portions for heartburn">Gentle meals for heartburn</option>
+              <option value="Plant-based meals using beans, peas, soya, groundnuts, and local greens">Plant-based meals</option>
+              <option value="Meals with iron-rich local foods paired with vitamin C fruit">More iron-rich foods</option>
+              <option value="Gentle meals in smaller portions for heartburn or nausea">Gentle, smaller meals</option>
+              <option value="Affordable meals made from common seasonal local foods">Affordable, easy-to-find foods</option>
             </select>
           </div>
 
@@ -196,23 +228,42 @@ export const NutritionView: React.FC = () => {
               value={cravings}
               onChange={(e) => setCravings(e.target.value)}
               maxLength={200}
-              placeholder="e.g. something sweet, tangy, or spicy"
+              placeholder="e.g. I want something sweet, but I’m not sure what"
               className="w-full px-3 py-2 rounded-lg bg-white border border-ink-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none text-xs text-ink-800"
             />
             <p className="mt-1 text-[11px] text-ink-500">
-              We’ll match your craving to a practical local option where possible.
+              Start with a general craving; you don’t need to know a dish name.
             </p>
+            {cravingSuggestions && (
+              <div className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3" aria-live="polite">
+                <h3 className="text-xs font-semibold text-emerald-900">
+                  {cravingSuggestions.heading}
+                </h3>
+                {cravingSuggestions.options.length > 0 ? (
+                  <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-emerald-900">
+                    {cravingSuggestions.options.map(option => (
+                      <li key={option}>{option}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-xs text-emerald-900">{cravingSuggestions.note}</p>
+                )}
+                {cravingSuggestions.options.length > 0 && (
+                  <p className="mt-2 text-[11px] text-emerald-800">{cravingSuggestions.note}</p>
+                )}
+              </div>
+            )}
           </div>
           <div className="sm:col-span-2">
             <label className="block text-[11px] font-semibold text-ink-500 uppercase mb-1">
-              Foods to avoid or other meal needs
+              Foods you have available or need to avoid
             </label>
             <input
               type="text"
               value={specificConcern}
               onChange={(e) => setSpecificConcern(e.target.value)}
               maxLength={200}
-              placeholder="Optional: ingredients to avoid or foods that suit you"
+              placeholder="e.g. I have beans and pumpkin leaves; please avoid eggs"
               className="w-full px-3 py-2 rounded-lg bg-white border border-ink-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none text-xs text-ink-800"
             />
           </div>
@@ -242,6 +293,38 @@ export const NutritionView: React.FC = () => {
             </div>
           </div>
         )}
+      </div>
+
+      {/* Malawi-local food options */}
+      <div className="rounded-2xl border border-ink-200 bg-white p-6 shadow-sm space-y-4">
+        <div>
+          <h2 className="text-base font-bold text-ink-900">
+            Everyday foods you can find in Malawi
+          </h2>
+          <p className="mt-1 text-xs text-ink-600">
+            Build a meal with a staple, a protein food, and vegetables where available. Foods vary by season, area, and budget—choose what is familiar and accessible.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {localFoodGroups.map(group => (
+            <section key={group.name} className="rounded-xl border border-ink-200 bg-ink-50 p-4">
+              <h3 className="text-sm font-bold text-ink-900">{group.name}</h3>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {group.foods.map(food => (
+                  <span
+                    key={food}
+                    className="rounded-md border border-ink-200 bg-white px-2 py-1 text-[11px] text-ink-700"
+                  >
+                    {food}
+                  </span>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+        <p className="text-[11px] text-ink-500">
+          Wash produce with safe water, cook eggs, meat, and fish thoroughly, and use pasteurized milk. Follow your care team’s advice for allergies or medical dietary needs.
+        </p>
       </div>
 
       {/* Key Micronutrients Grid */}

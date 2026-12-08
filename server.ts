@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
+import { getMalawiCravingSuggestions } from './src/utils/malawiNutrition';
 
 dotenv.config();
 
@@ -67,85 +68,7 @@ if (apiKey) {
   });
 }
 
-// 1. Maternal AI Guide Conversation API
-app.post('/api/chat', async (req: Request, res: Response) => {
-  try {
-    const { message, context, history } = req.body;
-
-    if (!message) {
-      return res.status(400).json({ error: 'Message is required' });
-    }
-
-    if (!ai) {
-      // Safe fallback if key is unconfigured
-      return res.json({
-        reply: `Thank you for sharing, mama. At Week ${context?.gestationWeek || 20}, your body is doing incredible work nurturing your baby. Please remember that while I can provide evidence-based guidance, I don't diagnose medical conditions. If you are experiencing concerning symptoms like severe headaches, vision changes, or bleeding, please contact your nurse immediately. How else can I support your wellness today?`,
-        suggestedQuestions: [
-          'What are normal sensations at this week?',
-          'How can I improve my hydration and iron intake?',
-          'What questions should I ask my nurse at my next ANC visit?'
-        ],
-        urgency: 'routine'
-      });
-    }
-
-    const systemInstruction = `You are MAMA+ AI Guide, a warm, evidence-based, compassionate maternal care companion.
-You support pregnant women (weeks 1 to 40) and new mothers in the first 9 months postpartum.
-MAMA+ CORE PRINCIPLES & SAFETY RULES:
-1. NEVER diagnose conditions, predict complications with certainty, or prescribe prescription medications.
-2. Provide reassuring, WHO & FIGO aligned evidence-based health guidance.
-3. RED FLAG DETECTION: If the user describes emergency symptoms (e.g., vaginal bleeding, severe abdominal pain, continuous leaking fluid, sudden extreme facial/hand swelling, blurred vision or flashes of light, severe unyielding headache, chest tightness, fever > 38.5°C, or sudden stop/drop in fetal movements after 24 weeks), you MUST:
-   - Immediately and prominently instruct the mother to contact her nurse or go to the nearest healthcare facility without delay.
-   - Set urgency to 'urgent' or 'emergency'.
-4. Tone: Deeply supportive, empowering, calm, culturally aware, and conversational.
-5. Always offer 2-3 specific, constructive questions the mother can ask her nurse or midwife during her next visit.
-Current Mother Profile:
-- Gestation: Week ${context?.gestationWeek ?? 'Unknown'} (Trimester ${context?.trimester ?? 2})
-- Estimated Due Date: ${context?.dueDate ?? 'Not set'}
-- Logged Symptoms: ${context?.recentSymptoms?.join(', ') || 'None recently'}
-- Pre-existing/Monitored: ${context?.medicalConditions?.join(', ') || 'Standard monitoring'}
-- Current Supplements/Meds: ${context?.currentMedications?.join(', ') || 'Prenatal vitamins'}`;
-
-    const contents: any[] = [];
-    if (Array.isArray(history) && history.length > 0) {
-      for (const item of history.slice(-6)) {
-        contents.push({
-          role: item.role === 'model' ? 'model' : 'user',
-          parts: [{ text: item.text || item.parts?.[0]?.text || '' }]
-        });
-      }
-    }
-    contents.push({
-      role: 'user',
-      parts: [{ text: message }]
-    });
-
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
-      contents: contents,
-      config: {
-        systemInstruction,
-        temperature: 0.7,
-      },
-    });
-
-    const replyText = response.text || 'I am here to support you, mama. Please speak to your care nurse if you feel unwell.';
-
-    // Check for urgent red flags in reply or message
-    const isUrgent = /emergency|immediate|call your nurse|nearest hospital|danger sign|pre-eclampsia|bleeding/i.test(message + replyText);
-
-    return res.json({
-      reply: replyText,
-      urgency: isUrgent ? 'urgent' : 'routine',
-    });
-  } catch (error: any) {
-    console.error('Chat error:', error);
-    return res.status(500).json({
-      error: 'Failed to generate advice',
-      message: 'Our AI companion is momentarily resting. If you are experiencing severe discomfort, please use the Emergency or Nurse Call button right now.'
-    });
-  }
-});
+app.post('/api/chat', proxyToFastApi);
 
 // 2. Structured Symptom Assessment & Clinical Triage Guidance
 app.post('/api/analyze-symptom', async (req: Request, res: Response) => {
@@ -232,16 +155,19 @@ DO NOT DIAGNOSE. Provide clear non-pharmacological relief, danger-sign threshold
 const createMalawiLocalMealPlan = (
   cravings: string,
   allergies: string[],
-  dietaryPreferences: string
+  dietaryPreferences: string,
+  concerns: string
 ) => {
   const craving = cravings.trim();
-  const normalizedCraving = craving.toLowerCase();
-  const allergyTerms = allergies.map(allergy => allergy.toLowerCase());
+  const allergyTerms = allergies
+    .map(allergy => allergy.trim().toLowerCase())
+    .filter(Boolean);
   const hasAllergy = (...foods: string[]) => allergyTerms.some(allergy =>
     foods.some(food => allergy.includes(food) || food.includes(allergy))
   );
   const proteinOptions = [
-    { food: 'beans or pigeon peas', terms: ['bean', 'pea', 'legume'], plant: true },
+    { food: 'beans, cowpeas, or pigeon peas', terms: ['bean', 'pea', 'legume'], plant: true },
+    { food: 'soya beans', terms: ['soya', 'soy'], plant: true },
     { food: 'fully cooked egg', terms: ['egg'], plant: false },
     { food: 'fully cooked local fish such as usipa', terms: ['fish', 'usipa'], plant: false },
     { food: 'groundnut relish', terms: ['groundnut', 'peanut', 'nut'], plant: true },
@@ -258,17 +184,15 @@ const createMalawiLocalMealPlan = (
   const breakfastPorridge = hasAllergy('maize', 'corn')
     ? 'Millet porridge'
     : 'Maize or millet porridge';
-  let cravingOption = `If you want a snack, have ${safeFruit}.`;
-
-  if (/sweet|sugary|dessert|chocolate|cake/.test(normalizedCraving)) {
-    cravingOption = `For a sweet craving, choose ${safeFruit}; seasonal mango is another option if safe for you. A small homemade treat made without your allergens can be an occasional option.`;
-  } else if (/tangy|sour|citrus|lemon|orange/.test(normalizedCraving)) {
-    cravingOption = `For a tangy craving, try ${hasAllergy('orange', 'citrus', 'lemon') ? 'a tangy seasonal fruit you know is safe for you' : 'seasonal guava or orange'}; a little lemon can add tang if it does not trigger heartburn.`;
-  } else if (/spicy|hot|chilli|chili|pepper/.test(normalizedCraving)) {
-    cravingOption = 'For a spicy craving, add a little chilli to a cooked relish made with foods that are safe for you, if you enjoy it and it does not worsen heartburn.';
-  } else if (craving) {
-    cravingOption = `For your craving (${craving}), choose a familiar, safely prepared local food that fits it; avoid anything that is not food, and tell your nurse if you crave soil, clay, or chalk.`;
-  }
+  const cravingSuggestions = getMalawiCravingSuggestions(
+    craving,
+    allergies,
+    dietaryPreferences,
+    concerns
+  );
+  const cravingOption = cravingSuggestions
+    ? cravingSuggestions.options[0] || cravingSuggestions.note
+    : `If you want a snack, have ${safeFruit}.`;
 
   return {
     keyNutrients: [
@@ -281,6 +205,7 @@ const createMalawiLocalMealPlan = (
       'Wash produce and use safe drinking water.',
       'Avoid alcohol, and follow your clinician’s advice about supplements and any medical diet.',
     ],
+    cravingSuggestions,
     mealInspirations: [
       { meal: 'Breakfast', idea: `${breakfastPorridge} with ${safeFruit}. Choose an optional protein only from foods you know are safe for your allergies.` },
       { meal: 'Lunch', idea: `${localStaple} with ${protein} and well-cooked pumpkin leaves, rape, or other local greens.` },
@@ -317,17 +242,18 @@ app.post('/api/nutrition', async (req: Request, res: Response) => {
       return res.json(createMalawiLocalMealPlan(
         mealCravings,
         patientAllergies,
-        mealPreference
+        mealPreference,
+        mealConcerns
       ));
     }
 
     const response = await ai.models.generateContent({
       model: 'gemini-3.8-flash',
-      contents: `Generate personalized maternal nutrition guidance for Week ${gestationWeek || 24} (Trimester ${trimester || 2}).
-The mother is in Malawi. Make all meal ideas realistic, affordable, and commonly available in Malawian markets and homes. Prefer local staples and produce such as nsima/maize, cassava, sweet potato, beans, pigeon peas, groundnuts, eggs, seasonal banana/pawpaw/mango/guava, and locally available leafy greens (fully cooked). Fully cook fish such as usipa; do not assume salmon, quinoa, imported berries, chia, or other specialty foods are accessible. Offer substitutions using familiar local foods.
+      contents: `Generate practical maternal meal ideas for Week ${gestationWeek || 24} (Trimester ${trimester || 2}).
+The mother is in Malawi. Use realistic, affordable foods commonly found in Malawian homes and markets: nsima/maize, rice, cassava, sweet potato, beans, cowpeas, pigeon peas, soya, groundnuts, eggs, fully cooked local fish such as usipa, chambo or matemba, seasonal banana, pawpaw, mango, guava, oranges, pumpkin, okra, and locally available leafy greens such as bonongwe, pumpkin leaves, cassava leaves and rape (cook thoroughly). Do not assume salmon, quinoa, imported berries, chia, or other specialty foods are accessible. Offer simple substitutions when an ingredient may not be available.
 Dietary preference: ${mealPreference || 'Balanced local meals'}
-Other meal needs or discomforts: ${mealConcerns || 'None provided'}
-The mother's stated craving today: ${mealCravings || 'No specific craving provided'}. If a craving is given (for example sweet, tangy, or spicy), incorporate a safe, practical local option that genuinely addresses it in one meal or snack suggestion; do not ignore or merely repeat the craving.
+Other meal needs, foods available at home, or discomforts: ${mealConcerns || 'None provided'}. Respect foods she says she cannot eat or does not have.
+The mother's stated craving today: ${mealCravings || 'No specific craving provided'}. If it is vague (for example "something sweet"), give concrete choices using familiar local foods rather than asking her to name a specific dish. Make at least one meal idea respond to the craving.
 Known allergies: ${patientAllergies.length ? patientAllergies.join(', ') : 'None recorded'}. Do not include these foods or suggest them as substitutions.
 Known medical conditions: ${patientConditions.length ? patientConditions.join(', ') : 'None recorded'}. Do not diagnose or prescribe. Avoid claiming a universal calorie target or guaranteed amniotic-fluid effect. For non-food cravings such as soil, clay, or chalk, advise the mother to tell her healthcare provider and do not suggest eating them.
 
@@ -371,7 +297,15 @@ Return structured JSON with keyNutrients, cautionFoods, and 3 practical mealInsp
     });
 
     const parsed = JSON.parse(response.text || '{}');
-    return res.json(parsed);
+    return res.json({
+      ...parsed,
+      cravingSuggestions: getMalawiCravingSuggestions(
+        mealCravings,
+        patientAllergies,
+        mealPreference,
+        mealConcerns
+      ),
+    });
   } catch (err: any) {
     console.error('Nutrition error:', err);
     return res.status(500).json({ error: 'Failed to generate nutrition advice' });

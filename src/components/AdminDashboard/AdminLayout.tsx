@@ -8,7 +8,10 @@ import { ContentManagementModule } from './ContentManagementModule';
 import { AiKnowledgeModule } from './AiKnowledgeModule';
 import { SystemMonitoringModule } from './SystemMonitoringModule';
 import { SidebarNav } from '../ui/kit';
+import { NotificationMenu } from '../ui/NotificationMenu';
 import { UserMenu } from '../ui/UserMenu';
+import { UserAvatar } from '../ui/UserAvatar';
+import type { AppNotification } from '../../services/api';
 import {
   LayoutDashboard,
   Users,
@@ -50,6 +53,16 @@ export const AdminLayout: React.FC = () => {
 
   const header = MODULE_TITLES[activeAdminModule] ?? MODULE_TITLES.dashboard;
 
+  const handleNotificationNavigation = (notification: AppNotification) => {
+    if (notification.targetType === 'user') {
+      setActiveAdminModule('users');
+    } else if (notification.targetType === 'patient') {
+      setActiveAdminModule('patients');
+    } else {
+      setActiveAdminModule('monitoring');
+    }
+  };
+
   const renderActiveModule = () => {
     switch (activeAdminModule) {
       case 'dashboard':
@@ -87,10 +100,10 @@ export const AdminLayout: React.FC = () => {
   const adminCard = (
     <div className="px-5 py-4 border-t border-ink-200">
       <div className="flex items-center gap-3">
-        <img
-          src={currentUser.avatar || undefined}
-          alt={currentUser.name}
-          className="w-8 h-8 rounded-full object-cover border border-ink-200 shrink-0"
+        <UserAvatar
+          src={currentUser.avatar}
+          name={currentUser.name}
+          className="h-8 w-8 border border-ink-200 text-[10px]"
         />
         <div className="min-w-0 flex-1">
           <p className="text-xs font-bold text-ink-900 truncate">{currentUser.name}</p>
@@ -168,7 +181,13 @@ export const AdminLayout: React.FC = () => {
               <p className="text-[11px] text-ink-500 truncate hidden sm:block">{header.subtitle}</p>
             </div>
           </div>
-          <UserMenu />
+          <div className="flex items-center gap-2">
+            <NotificationMenu
+              onNavigate={handleNotificationNavigation}
+              description="New accounts and patient emergency alerts"
+            />
+            <UserMenu />
+          </div>
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8">

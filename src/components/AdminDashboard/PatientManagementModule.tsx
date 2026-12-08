@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useMaternalCare } from '../../context/MaternalCareContext';
 import { MotherProfile } from '../../types';
+import { UserAvatar } from '../ui/UserAvatar';
 import {
   HeartHandshake,
   Search,
@@ -28,7 +29,6 @@ export const PatientManagementModule: React.FC = () => {
   const [search, setSearch] = useState<string>('');
   const [riskFilter, setRiskFilter] = useState<'all' | 'high' | 'moderate' | 'low'>('all');
   const [selectedPatient, setSelectedPatient] = useState<MotherProfile | null>(null);
-  const [editingGestation, setEditingGestation] = useState<number>(20);
   const [editingRisk, setEditingRisk] = useState<'low' | 'moderate' | 'high'>('low');
   const [editingNurseId, setEditingNurseId] = useState<string>('nurse-01');
 
@@ -42,7 +42,6 @@ export const PatientManagementModule: React.FC = () => {
 
   const handleOpenEdit = (p: MotherProfile) => {
     setSelectedPatient(p);
-    setEditingGestation(p.gestationWeek);
     setEditingRisk(p.riskStatus);
     setEditingNurseId(p.assignedNurseId);
   };
@@ -55,7 +54,6 @@ export const PatientManagementModule: React.FC = () => {
 
     updateMotherProfile({
       id: selectedPatient.id,
-      gestationWeek: editingGestation,
       riskStatus: editingRisk,
       assignedNurseId: editingNurseId,
       assignedNurseName: assignedNurse?.name,
@@ -139,9 +137,16 @@ export const PatientManagementModule: React.FC = () => {
             >
               <div className="space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-extrabold text-base text-ink-900">{patient.name}</h3>
-                    <p className="text-xs text-ink-500">{patient.age} yrs • G{patient.gravida}P{patient.para}</p>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <UserAvatar
+                      src={patient.avatar}
+                      name={patient.name}
+                      className="h-10 w-10 border border-ink-200 text-xs"
+                    />
+                    <div className="min-w-0">
+                      <h3 className="font-extrabold text-base text-ink-900">{patient.name}</h3>
+                      <p className="text-xs text-ink-500">{patient.age} yrs • G{patient.gravida}P{patient.para}</p>
+                    </div>
                   </div>
 
                   <span className={`px-2.5 py-0.5 rounded-full border text-[10px] font-bold uppercase ${
@@ -219,15 +224,10 @@ export const PatientManagementModule: React.FC = () => {
 
             <form onSubmit={handleSavePatientUpdates} className="space-y-3 text-xs sm:text-sm">
               <div>
-                <label className="block font-semibold text-ink-700 mb-1">Gestation Week</label>
-                <input
-                  type="number"
-                  min={4}
-                  max={42}
-                  value={editingGestation}
-                  onChange={(e) => setEditingGestation(parseInt(e.target.value, 10))}
-                  className="w-full px-3 py-2 rounded-lg border border-ink-300 text-ink-800 bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none"
-                />
+                <p className="font-semibold text-ink-700">Gestation Week</p>
+                <p className="mt-1 rounded-lg border border-ink-200 bg-ink-50 px-3 py-2 text-ink-800">
+                  Week {selectedPatient.gestationWeek} · calculated automatically
+                </p>
               </div>
 
               <div>

@@ -11,7 +11,10 @@ import { NurseAlertsModule } from './NurseAlertsModule';
 import { NurseMedicationModule } from './NurseMedicationModule';
 import { PatientDetailModal } from './PatientDetailModal';
 import { SidebarNav } from '../ui/kit';
+import { NotificationMenu } from '../ui/NotificationMenu';
 import { UserMenu } from '../ui/UserMenu';
+import { UserAvatar } from '../ui/UserAvatar';
+import type { AppNotification } from '../../services/api';
 import {
   LayoutDashboard,
   Users,
@@ -75,6 +78,24 @@ export const NursePortalLayout: React.FC = () => {
   const handleOpenChat = (patientId: string) => {
     setSelectedPatientId(patientId);
     setActiveNurseModule('communication');
+  };
+
+  const handleNotificationNavigation = (notification: AppNotification) => {
+    if (notification.targetType === 'patient' && notification.targetId !== null) {
+      setSelectedPatientId(`patient-${notification.targetId}`);
+    }
+    if (notification.type === 'symptom_report') {
+      setActiveNurseModule('symptoms');
+    } else if (notification.type === 'emergency_alert') {
+      setActiveNurseModule('alerts');
+    } else if (
+      notification.type === 'mother_message'
+      || notification.targetType === 'message'
+    ) {
+      setActiveNurseModule('communication');
+    } else if (notification.type === 'patient_assigned') {
+      setActiveNurseModule('patients');
+    }
   };
 
   const handleOpenPatientChart = (patient: MotherProfile) => {
@@ -143,13 +164,11 @@ export const NursePortalLayout: React.FC = () => {
   const nurseCard = (
     <div className="px-5 py-4 border-t border-ink-800">
       <div className="flex items-center gap-3">
-        {currentUser.avatar && (
-          <img
-            src={nurse.avatar || undefined}
-            alt={nurse.name}
-            className="w-8 h-8 rounded-full object-cover border border-ink-700 shrink-0"
-          />
-        )}
+        <UserAvatar
+          src={currentUser.avatar}
+          name={currentUser.name}
+          className="h-8 w-8 border border-ink-700 text-[10px]"
+        />
         <div className="min-w-0 flex-1">
           <p className="text-xs font-bold text-white truncate">{nurse.name}</p>
           <p className="text-[10px] text-ink-400 truncate">{nurse.department}</p>
@@ -227,6 +246,10 @@ export const NursePortalLayout: React.FC = () => {
             </div>
           </div>
           <div className="flex items-center gap-2.5 shrink-0">
+            <NotificationMenu
+              onNavigate={handleNotificationNavigation}
+              description="Patient messages, symptoms, assignments, and emergency alerts"
+            />
             {pendingAlertsCount > 0 && (
               <button
                 onClick={() => setActiveNurseModule('alerts')}
@@ -240,7 +263,7 @@ export const NursePortalLayout: React.FC = () => {
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
               On duty · {nurse.dutyHours}
             </span>
-            <UserMenu avatarSrc={nurse.avatar} />
+            <UserMenu />
           </div>
         </header>
 
