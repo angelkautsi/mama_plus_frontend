@@ -14,7 +14,7 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 3000;
 const DEFAULT_BACKEND_URL = process.env.NODE_ENV === 'production'
-  ? 'https://mama-plus-backend.onrender.com'
+  ? 'https://mamaplusbackend-production.up.railway.app/'
   : 'http://127.0.0.1:8000';
 const BACKEND_URL = (process.env.BACKEND_URL || DEFAULT_BACKEND_URL)
   .replace(/\/+$/, '');
