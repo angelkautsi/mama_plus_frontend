@@ -17,8 +17,15 @@ import type {
   UserAccount,
 } from '../types';
 
-const API_BASE_URL = '/api';
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL
+  || (import.meta.env.PROD
+    ? 'https://mamaplusbackend-production.up.railway.app'
+    : '/api')
+).replace(/\/+$/, '');
 const TOKEN_KEY = 'mama_plus_access_token';
+
+export { API_BASE_URL };
 
 export class ApiError extends Error {
   constructor(message: string, public readonly status: number) {

@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useMaternalCare } from '../../context/MaternalCareContext';
+import { API_BASE_URL } from '../../services/api';
 import {
   Sparkles,
   Send,
@@ -95,7 +96,7 @@ export const AiMaternalGuide: React.FC<AiMaternalGuideProps> = ({ onNavigateTab,
     markTaskComplete('ask_ai');
 
     try {
-      const res = await fetch('/api/chat', {
+      const res = await fetch(`${API_BASE_URL}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

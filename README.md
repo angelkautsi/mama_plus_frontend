@@ -35,7 +35,7 @@ Start the FastAPI backend from the project root (with its Python dependencies
 installed and `backend/.env` configured with `JWT_SECRET_KEY`):
 
 ```bash
-uvicorn backend.main:app --reload --port 8000
+uvicorn main:app --app-dir backend --reload --port 8000
 ```
 
 Then start the frontend in a second terminal:
